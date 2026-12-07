@@ -150,6 +150,7 @@ fun KGrowTheme(settings: Settings, content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalSpacing provides spacing,
         LocalAmoled provides (settings.themeMode == ThemeMode.AMOLED),
+        com.kgrow.app.ui.components.LocalShowExerciseImages provides settings.showExerciseImages,
     ) {
         MaterialTheme(colorScheme = colors, typography = AppTypography, shapes = shapes, content = content)
     }

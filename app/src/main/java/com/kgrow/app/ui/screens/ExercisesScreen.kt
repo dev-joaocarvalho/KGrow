@@ -92,7 +92,9 @@ fun ExerciseDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
         return
     }
     val stats = remember(data.workouts, settings.oneRmFormula) { exerciseStats(id, data.workouts, settings.oneRmFormula) }
-    var tab by remember { mutableIntStateOf(0) }
+    val guide = remember(id) { ExerciseGuide.get(id) }
+    val hasHowTo = guide != null || ExerciseGuide.hasImages(id)
+    var tab by remember { mutableIntStateOf(if (hasHowTo && stats.sessions == 0) 3 else 0) }
     var metric by remember { mutableIntStateOf(0) }
     var editNote by remember { mutableStateOf(false) }
     var restDialog by remember { mutableStateOf(false) }
@@ -131,15 +133,45 @@ fun ExerciseDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
             }
             item {
                 TabRow(
-                    selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background,
+                    selectedTabIndex = if (hasHowTo) (if (tab == 3) 0 else tab + 1) else tab, containerColor = MaterialTheme.colorScheme.background,
                     divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) },
                 ) {
-                    listOf("Resumo", "Histórico", "Recordes").forEachIndexed { i, t ->
-                        Tab(tab == i, { tab = i }, text = { Text(t, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Normal) })
+                    val tabs = buildList { if (hasHowTo) add(3 to "Execução"); add(0 to "Resumo"); add(1 to "Histórico"); add(2 to "Recordes") }
+                    tabs.forEach { (i, t) ->
+                        Tab(tab == i, { tab = i }, text = { Text(t, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Normal, maxLines = 1) })
                     }
                 }
             }
             when (tab) {
+                3 -> {
+                    if (ExerciseGuide.hasImages(id)) item { ExerciseAnimation(id) }
+                    if (guide != null) {
+                        item {
+                            AppCard {
+                                Text("Como executar", style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.height(10.dp))
+                                guide.steps.forEachIndexed { i, step ->
+                                    Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.Top) {
+                                        LetterBadge("${i + 1}", MaterialTheme.colorScheme.primary, 26.dp)
+                                        Spacer(Modifier.width(12.dp))
+                                        Text(step, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 3.dp))
+                                    }
+                                }
+                            }
+                        }
+                        if (guide.tips.isNotEmpty()) item {
+                            AppCard(color = MaterialTheme.colorScheme.primaryContainer) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Outlined.Lightbulb, null, tint = MaterialTheme.colorScheme.primary)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Dicas", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                guide.tips.forEach { t -> Text("• $t", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 2.dp)) }
+                            }
+                        }
+                    }
+                }
                 0 -> {
                     if (stats.sessions == 0) item {
                         EmptyState(Icons.Outlined.Insights, "Sem dados ainda", "Faça este exercício em um treino para ver gráficos e recordes.")

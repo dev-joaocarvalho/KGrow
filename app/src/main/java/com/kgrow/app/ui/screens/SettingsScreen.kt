@@ -114,6 +114,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
             item { SectionTitle("Tela inicial") }
             item {
                 AppCard(padding = 0.dp) {
+                    SwitchRow("Fotos nos exercícios", s.showExerciseImages) { v -> set { it.copy(showExerciseImages = v) } }
                     SwitchRow("Gráfico de treinos por semana", s.homeShowWeekChart) { v -> set { it.copy(homeShowWeekChart = v) } }
                     SwitchRow("Séries por músculo", s.homeShowMuscles) { v -> set { it.copy(homeShowMuscles = v) } }
                     SwitchRow("Peso corporal", s.homeShowBody) { v -> set { it.copy(homeShowBody = v) } }

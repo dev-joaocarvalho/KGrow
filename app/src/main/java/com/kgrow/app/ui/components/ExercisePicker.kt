@@ -53,7 +53,8 @@ fun ExerciseAvatar(ex: Exercise?, size: androidx.compose.ui.unit.Dp = 42.dp) {
     val m = ex?.muscle ?: MuscleGroup.OTHER
     val initials = ex?.name?.split(" ")?.filter { it.length > 2 || it.firstOrNull()?.isUpperCase() == true }
         ?.take(2)?.joinToString("") { it.first().uppercase() }?.ifEmpty { ex.name.take(1).uppercase() } ?: "?"
-    LetterBadge(initials, muscleColor(m), size)
+    if (ex != null && LocalShowExerciseImages.current && com.kgrow.app.data.ExerciseGuide.hasImages(ex.id)) ExerciseThumb(ex.id, size)
+    else LetterBadge(initials, muscleColor(m), size)
 }
 
 @Composable
