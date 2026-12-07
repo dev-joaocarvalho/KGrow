@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.kgrow.app.AppViewModel
@@ -28,6 +29,7 @@ import com.kgrow.app.ui.components.*
 import com.kgrow.app.ui.theme.AccentPresets
 import com.kgrow.app.ui.theme.LocalSpacing
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -40,6 +42,29 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
     var confirmReset by remember { mutableStateOf(false) }
     var showPlates by remember { mutableStateOf(false) }
     fun set(block: (Settings) -> Settings) = vm.updateSettings(block)
+    val scope = rememberCoroutineScope()
+
+    val healthLauncher = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
+        if (granted.containsAll(HealthSync.permissions)) {
+            set { it.copy(healthConnectSync = true) }
+            vm.toast("Health Connect conectado")
+        } else vm.toast("Permissão do Health Connect negada")
+    }
+    fun toggleHealth(on: Boolean) {
+        if (!on) { set { it.copy(healthConnectSync = false) }; return }
+        when (HealthSync.status(ctx)) {
+            HealthSync.Status.AVAILABLE -> scope.launch {
+                if (HealthSync.hasPermissions(ctx)) set { it.copy(healthConnectSync = true) }
+                else runCatching { healthLauncher.launch(HealthSync.permissions) }
+                    .onFailure { vm.toast("Não foi possível abrir o Health Connect") }
+            }
+            HealthSync.Status.NEEDS_INSTALL -> {
+                vm.toast("Instale ou atualize o Health Connect e tente de novo")
+                runCatching { ctx.startActivity(HealthSync.installIntent()) }
+            }
+            HealthSync.Status.UNAVAILABLE -> vm.toast("Health Connect não está disponível neste aparelho")
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) runCatching {
@@ -136,6 +161,23 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                     SwitchRow("Registrar RPE", s.showRpe) { v -> set { it.copy(showRpe = v) } }
                     SwitchRow("Avisar quando bater recorde", s.showPrNotifications) { v -> set { it.copy(showPrNotifications = v) } }
                     SwitchRow("Confirmar ao concluir treino", s.confirmFinish) { v -> set { it.copy(confirmFinish = v) } }
+                }
+            }
+
+            item { SectionTitle("Integrações") }
+            item {
+                AppCard(padding = 0.dp) {
+                    SwitchRow("Enviar treinos ao Health Connect", s.healthConnectSync, ::toggleHealth)
+                    Text(
+                        "Ao concluir um treino ele vai para o Health Connect, de onde GymRats, Google Fit, Samsung Health e Strava leem sozinhos. " +
+                            "No GymRats, ative o Health Connect em Minhas conexões.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                    )
+                    if (s.healthConnectSync) SettingRow(Icons.Outlined.Sync, "Enviar último treino agora", "Útil para testar a conexão") {
+                        vm.sendLastWorkoutToHealth()
+                    }
                 }
             }
 

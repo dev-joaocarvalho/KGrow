@@ -325,6 +325,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             a.copy(active = null, workouts = a.workouts + cleaned, routines = routines)
         }
+        if (s.healthConnectSync) sendToHealth(cleaned)
         return cleaned.id
     }
 
@@ -355,7 +356,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Historico ----------
 
     fun updateWorkout(w: Workout) = repo.updateData { a -> a.copy(workouts = a.workouts.map { if (it.id == w.id) w else it }) }
-    fun deleteWorkout(id: String) = repo.updateData { a -> a.copy(workouts = a.workouts.filterNot { it.id == id }) }
+    fun deleteWorkout(id: String) {
+        repo.updateData { a -> a.copy(workouts = a.workouts.filterNot { it.id == id }) }
+        if (s.healthConnectSync) viewModelScope.launch {
+            runCatching { HealthSync.deleteWorkout(getApplication(), id) }
+        }
+    }
+
+    // ---------- Health Connect ----------
+
+    private fun sendToHealth(w: Workout) = viewModelScope.launch {
+        val app = getApplication<Application>()
+        runCatching {
+            if (!HealthSync.hasPermissions(app)) error("sem permissão")
+            HealthSync.writeWorkout(app, w) { exercise(it)?.name ?: it }
+        }.onSuccess { _messages.tryEmit("Treino enviado ao Health Connect") }
+            .onFailure { _messages.tryEmit("Não foi possível enviar ao Health Connect") }
+    }
+
+    fun sendLastWorkoutToHealth() {
+        val w = d.workouts.maxByOrNull { it.startedAt }
+        if (w == null) toast("Nenhum treino concluído ainda") else sendToHealth(w)
+    }
 
     fun saveWorkoutAsRoutine(w: Workout) {
         val r = Routine(

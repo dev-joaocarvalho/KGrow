@@ -201,6 +201,7 @@ data class Settings(
     val barWeight: Double = 20.0,
     val plates: List<Double> = listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25),
     val showExerciseImages: Boolean = true,
+    val healthConnectSync: Boolean = false,
     val homeShowWeekChart: Boolean = true,
     val homeShowMuscles: Boolean = true,
     val homeShowRecent: Boolean = true,
