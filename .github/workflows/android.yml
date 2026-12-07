@@ -3,9 +3,14 @@ name: Build APK
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    paths-ignore: ['**.md', 'LICENSE']
   pull_request:
+    paths-ignore: ['**.md', 'LICENSE']
   workflow_dispatch:
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -13,6 +18,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -22,10 +30,10 @@ jobs:
           java-version: '17'
 
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - name: Keystore de release (opcional)
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         if: env.KEYSTORE_BASE64 != ''
         run: |
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
@@ -38,7 +46,7 @@ jobs:
           KGROW_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          ./gradlew assembleRelease --build-cache --parallel --stacktrace
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk "dist/KGrow-1.0.${{ github.run_number }}.apk"
 
@@ -46,6 +54,7 @@ jobs:
         with:
           name: KGrow-apk
           path: dist/*.apk
+          retention-days: 30
 
       - name: Publicar release
         if: github.event_name != 'pull_request'
@@ -54,6 +63,7 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: KGrow 1.0.${{ github.run_number }}
           make_latest: true
+          generate_release_notes: true
           body: |
             APK gerado a partir de ${{ github.sha }}.
             Baixe o arquivo `.apk` abaixo no celular e instale.
