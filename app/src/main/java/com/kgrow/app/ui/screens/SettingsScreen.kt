@@ -1,0 +1,298 @@
+package com.kgrow.app.ui.screens
+
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavHostController
+import com.kgrow.app.AppViewModel
+import com.kgrow.app.data.*
+import com.kgrow.app.ui.components.*
+import com.kgrow.app.ui.theme.AccentPresets
+import com.kgrow.app.ui.theme.LocalSpacing
+import java.time.LocalDate
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
+    val s by vm.settings.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+    val sp = LocalSpacing.current
+    var dialog by remember { mutableStateOf<String?>(null) }
+    var customColor by remember { mutableStateOf(false) }
+    var confirmReset by remember { mutableStateOf(false) }
+    var showPlates by remember { mutableStateOf(false) }
+    fun set(block: (Settings) -> Settings) = vm.updateSettings(block)
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) runCatching {
+            ctx.contentResolver.openOutputStream(uri)?.use { it.write(vm.exportJson().toByteArray()) }
+            vm.toast("Backup exportado")
+        }.onFailure { vm.toast("Falha ao exportar") }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val text = runCatching { ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.readText() }.getOrNull()
+            vm.toast(if (text != null && vm.importJson(text)) "Backup restaurado" else "Arquivo inválido")
+        }
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = { AppTopBar("Configurações", onBack = { nav.popBackStack() }) },
+    ) { pad ->
+        LazyColumn(
+            Modifier.padding(pad).fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = sp.screen, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(sp.gap),
+        ) {
+            item { SectionTitle("Perfil") }
+            item {
+                AppCard(padding = 0.dp) {
+                    SettingRow(Icons.Outlined.Person, "Seu nome", s.userName.ifBlank { "Toque para definir" }) { dialog = "name" }
+                    SettingRow(Icons.Outlined.Flag, "Meta semanal", "${s.weeklyGoal} treinos por semana") { dialog = "goal" }
+                }
+            }
+
+            item { SectionTitle("Aparência") }
+            item {
+                AppCard {
+                    Text("Tema", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(8.dp))
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        ThemeMode.entries.forEachIndexed { i, m ->
+                            SegmentedButton(
+                                selected = s.themeMode == m, onClick = { set { it.copy(themeMode = m) } },
+                                shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
+                            ) { Text(m.label.substringBefore(" ")) }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Text("Cor de destaque", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(10.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AccentPresets.forEach { c -> ColorDot(Color(c), s.accent == c && !s.dynamicColor) { set { it.copy(accent = c, dynamicColor = false) } } }
+                        OutlinedIconButton(onClick = { customColor = true }, modifier = Modifier.size(36.dp)) { Icon(Icons.Outlined.Palette, "Cor personalizada") }
+                    }
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        Spacer(Modifier.height(8.dp))
+                        SwitchLine("Cores do sistema (Material You)", s.dynamicColor) { v -> set { it.copy(dynamicColor = v) } }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text("Arredondamento: ${s.cornerRadius} dp", style = MaterialTheme.typography.titleSmall)
+                    Slider(s.cornerRadius.toFloat(), { v -> set { it.copy(cornerRadius = v.toInt()) } }, valueRange = 4f..32f, steps = 13)
+                    Text("Densidade", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(8.dp))
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        Density.entries.forEachIndexed { i, d ->
+                            SegmentedButton(
+                                selected = s.density == d, onClick = { set { it.copy(density = d) } },
+                                shape = SegmentedButtonDefaults.itemShape(i, Density.entries.size),
+                            ) { Text(d.label) }
+                        }
+                    }
+                }
+            }
+
+            item { SectionTitle("Tela inicial") }
+            item {
+                AppCard(padding = 0.dp) {
+                    SwitchRow("Gráfico de treinos por semana", s.homeShowWeekChart) { v -> set { it.copy(homeShowWeekChart = v) } }
+                    SwitchRow("Séries por músculo", s.homeShowMuscles) { v -> set { it.copy(homeShowMuscles = v) } }
+                    SwitchRow("Peso corporal", s.homeShowBody) { v -> set { it.copy(homeShowBody = v) } }
+                    SwitchRow("Treinos recentes", s.homeShowRecent) { v -> set { it.copy(homeShowRecent = v) } }
+                }
+            }
+
+            item { SectionTitle("Treino") }
+            item {
+                AppCard(padding = 0.dp) {
+                    SettingRow(Icons.Outlined.Scale, "Unidade de peso", s.unit.label) { set { it.copy(unit = if (it.unit == WeightUnit.KG) WeightUnit.LB else WeightUnit.KG) } }
+                    SettingRow(Icons.Outlined.Timer, "Descanso padrão", fmtSeconds(s.defaultRest)) { dialog = "rest" }
+                    SwitchRow("Iniciar descanso ao concluir série", s.autoStartRest) { v -> set { it.copy(autoStartRest = v) } }
+                    SwitchRow("Vibrar", s.vibrate) { v -> set { it.copy(vibrate = v) } }
+                    SwitchRow("Manter tela ligada durante o treino", s.keepScreenOn) { v -> set { it.copy(keepScreenOn = v) } }
+                    SwitchRow("Mostrar coluna \"anterior\"", s.showPrevious) { v -> set { it.copy(showPrevious = v) } }
+                    SwitchRow("Preencher com valores do último treino", s.prefillFromPrevious) { v -> set { it.copy(prefillFromPrevious = v) } }
+                    SwitchRow("Registrar RPE", s.showRpe) { v -> set { it.copy(showRpe = v) } }
+                    SwitchRow("Avisar quando bater recorde", s.showPrNotifications) { v -> set { it.copy(showPrNotifications = v) } }
+                    SwitchRow("Confirmar ao concluir treino", s.confirmFinish) { v -> set { it.copy(confirmFinish = v) } }
+                }
+            }
+
+            item { SectionTitle("Estatísticas") }
+            item {
+                AppCard(padding = 0.dp) {
+                    SettingRow(Icons.Outlined.Functions, "Fórmula de 1RM", s.oneRmFormula.label) {
+                        set { it.copy(oneRmFormula = OneRmFormula.entries[(it.oneRmFormula.ordinal + 1) % OneRmFormula.entries.size]) }
+                    }
+                    SwitchRow("Contar aquecimento no volume", s.countWarmupInVolume) { v -> set { it.copy(countWarmupInVolume = v) } }
+                    SwitchRow("Semana começa na segunda", s.weekStartsMonday) { v -> set { it.copy(weekStartsMonday = v) } }
+                }
+            }
+
+            item { SectionTitle("Anilhas") }
+            item {
+                AppCard(padding = 0.dp) {
+                    SettingRow(Icons.Outlined.FitnessCenter, "Peso da barra", s.fmtWeight(s.barWeight)) { dialog = "bar" }
+                    SettingRow(Icons.Outlined.Album, "Anilhas disponíveis", s.plates.joinToString(", ") { fmtNum(it) } + " kg") { dialog = "plates" }
+                    SettingRow(Icons.Outlined.Calculate, "Abrir calculadora", "Quanto colocar de cada lado") { showPlates = true }
+                }
+            }
+
+            item { SectionTitle("Dados") }
+            item {
+                AppCard(padding = 0.dp) {
+                    SettingRow(Icons.Outlined.Upload, "Exportar backup", "Salva tudo em um arquivo JSON") {
+                        exportLauncher.launch("kgrow-backup-${LocalDate.now()}.json")
+                    }
+                    SettingRow(Icons.Outlined.Download, "Importar backup", "Substitui os dados atuais") {
+                        importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    }
+                    SettingRow(Icons.Outlined.DeleteForever, "Apagar tudo", "Remove treinos, rotinas e medidas", destructive = true) { confirmReset = true }
+                }
+            }
+            item {
+                Text(
+                    "KGrow · dados salvos só no seu aparelho",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
+        }
+    }
+
+    when (dialog) {
+        "name" -> TextInputDialog("Seu nome", s.userName, "Nome", onConfirm = { v -> set { it.copy(userName = v) } }, onDismiss = { dialog = null })
+        "goal" -> TextInputDialog("Meta semanal", s.weeklyGoal.toString(), "Treinos por semana",
+            onConfirm = { v -> v.toIntOrNull()?.let { n -> set { it.copy(weeklyGoal = n.coerceIn(1, 14)) } } }, onDismiss = { dialog = null }, keyboardType = KeyboardType.Number)
+        "rest" -> RestPickerDialog(s.defaultRest, onPick = { v -> set { it.copy(defaultRest = v ?: 90) } }, onDismiss = { dialog = null })
+        "bar" -> TextInputDialog("Peso da barra (${s.unit.label})", fmtNum(s.toDisplay(s.barWeight)), "Peso",
+            onConfirm = { v -> parseNum(v)?.let { n -> set { it.copy(barWeight = it.fromDisplay(n)) } } }, onDismiss = { dialog = null }, keyboardType = KeyboardType.Decimal)
+        "plates" -> TextInputDialog("Anilhas (kg, separadas por espaço)", s.plates.joinToString(" ") { fmtNum(it) }, "Ex.: 25 20 15 10 5 2.5 1.25",
+            onConfirm = { v ->
+                val list = v.split(" ", ";").mapNotNull { parseNum(it.trim()) }.filter { it > 0 }.distinct().sortedDescending()
+                if (list.isNotEmpty()) set { it.copy(plates = list) }
+            }, onDismiss = { dialog = null })
+    }
+    if (customColor) HueColorDialog(Color(s.accent), onPick = { c -> set { it.copy(accent = c, dynamicColor = false) } }, onDismiss = { customColor = false })
+    if (confirmReset) ConfirmDialog("Apagar tudo?", "Todos os treinos, rotinas, exercícios personalizados e medidas serão apagados. Isso não pode ser desfeito.", "Apagar",
+        onConfirm = vm::resetAll, onDismiss = { confirmReset = false }, destructive = true)
+    if (showPlates) PlateCalculatorDialog(s, 100.0) { showPlates = false }
+}
+
+@Composable
+private fun SettingRow(icon: ImageVector, title: String, value: String, destructive: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+            Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Switch(checked, onChange)
+    }
+}
+
+@Composable
+private fun SwitchLine(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }, verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Switch(checked, onChange)
+    }
+}
+
+@Composable
+fun HueColorDialog(initial: Color, onPick: (Long) -> Unit, onDismiss: () -> Unit) {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(
+        android.graphics.Color.argb(255, (initial.red * 255).toInt(), (initial.green * 255).toInt(), (initial.blue * 255).toInt()), hsv,
+    )
+    var hue by remember { mutableFloatStateOf(hsv[0]) }
+    var sat by remember { mutableFloatStateOf(hsv[1]) }
+    var value by remember { mutableFloatStateOf(hsv[2].coerceAtLeast(0.5f)) }
+    val argb = android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, value))
+    val color = Color(argb)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Cor personalizada") },
+        text = {
+            Column {
+                Box(Modifier.fillMaxWidth().height(64.dp).padding(bottom = 12.dp)) {
+                    Surface(color = color, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxSize()) {}
+                }
+                Text("Matiz", style = MaterialTheme.typography.labelLarge)
+                Slider(hue, { hue = it }, valueRange = 0f..360f, colors = SliderDefaults.colors(thumbColor = color, activeTrackColor = color))
+                Text("Saturação", style = MaterialTheme.typography.labelLarge)
+                Slider(sat, { sat = it }, colors = SliderDefaults.colors(thumbColor = color, activeTrackColor = color))
+                Text("Brilho", style = MaterialTheme.typography.labelLarge)
+                Slider(value, { value = it }, valueRange = 0.4f..1f, colors = SliderDefaults.colors(thumbColor = color, activeTrackColor = color))
+            }
+        },
+        confirmButton = { TextButton(onClick = { onPick(argb.toLong() and 0xFFFFFFFFL); onDismiss() }) { Text("Aplicar", fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun OnboardingDialog(vm: AppViewModel) {
+    val s by vm.settings.collectAsStateWithLifecycle()
+    var name by remember { mutableStateOf("") }
+    Dialog(onDismissRequest = {}) {
+        Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("Bem-vindo ao KGrow", style = MaterialTheme.typography.headlineSmall)
+                Text("Monte rotinas, registre cada série e acompanhe sua evolução. Tudo fica salvo no seu celular.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(name, { name = it }, label = { Text("Como podemos te chamar?") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("Unidade", style = MaterialTheme.typography.titleSmall)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    WeightUnit.entries.forEachIndexed { i, u ->
+                        SegmentedButton(s.unit == u, { vm.updateSettings { it.copy(unit = u) } }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(u.label) }
+                    }
+                }
+                Text("Cor de destaque", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AccentPresets.forEach { c -> ColorDot(Color(c), s.accent == c, 32.dp) { vm.updateSettings { it.copy(accent = c) } } }
+                }
+                Button(
+                    onClick = { vm.updateSettings { it.copy(userName = name.trim(), onboarded = true) } },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                ) { Text("Começar") }
+            }
+        }
+    }
+}

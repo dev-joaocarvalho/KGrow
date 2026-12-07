@@ -1,0 +1,408 @@
+package com.kgrow.app
+
+import android.app.Application
+import android.content.Context
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.kgrow.app.data.*
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+data class RestTimer(val exerciseName: String, val endsAt: Long, val total: Int)
+
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+
+    val repo = Repository(app)
+    val data: StateFlow<AppData> = repo.data
+    val settings: StateFlow<Settings> = repo.settings
+
+    private val _rest = MutableStateFlow<RestTimer?>(null)
+    val rest: StateFlow<RestTimer?> = _rest.asStateFlow()
+    private var restJob: Job? = null
+
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val messages: SharedFlow<String> = _messages
+
+    private val s get() = settings.value
+    private val d get() = data.value
+
+    // ---------- Exercicios ----------
+
+    fun allExercises(data: AppData = d): List<Exercise> =
+        (ExerciseLibrary.all + data.customExercises).sortedBy { it.name.lowercase(ptBR) }
+
+    fun exercise(id: String, data: AppData = d): Exercise? =
+        data.customExercises.firstOrNull { it.id == id } ?: ExerciseLibrary.get(id)
+
+    fun saveCustomExercise(ex: Exercise) = repo.updateData { a ->
+        val list = a.customExercises.filterNot { it.id == ex.id } + ex.copy(custom = true)
+        a.copy(customExercises = list)
+    }
+
+    fun deleteCustomExercise(id: String) = repo.updateData { a ->
+        a.copy(customExercises = a.customExercises.filterNot { it.id == id })
+    }
+
+    fun toggleFavorite(id: String) = repo.updateData { a ->
+        a.copy(favoriteExercises = if (id in a.favoriteExercises) a.favoriteExercises - id else a.favoriteExercises + id)
+    }
+
+    fun setExerciseNote(id: String, note: String) = repo.updateData { a ->
+        a.copy(exerciseNotes = if (note.isBlank()) a.exerciseNotes - id else a.exerciseNotes + (id to note))
+    }
+
+    fun setExerciseRest(id: String, sec: Int?) = repo.updateData { a ->
+        a.copy(exerciseRest = if (sec == null) a.exerciseRest - id else a.exerciseRest + (id to sec))
+    }
+
+    fun restFor(exerciseId: String, override: Int?): Int = override ?: d.exerciseRest[exerciseId] ?: s.defaultRest
+
+    // ---------- Rotinas ----------
+
+    fun saveRoutine(r: Routine) = repo.updateData { a ->
+        val exists = a.routines.any { it.id == r.id }
+        val folders = if (r.folder.isNotBlank() && r.folder !in a.folders) a.folders + r.folder else a.folders
+        a.copy(
+            routines = if (exists) a.routines.map { if (it.id == r.id) r else it } else a.routines + r,
+            folders = folders,
+        )
+    }
+
+    fun deleteRoutine(id: String) = repo.updateData { a -> a.copy(routines = a.routines.filterNot { it.id == id }) }
+
+    fun duplicateRoutine(id: String) = repo.updateData { a ->
+        val r = a.routines.firstOrNull { it.id == id } ?: return@updateData a
+        a.copy(routines = a.routines + r.copy(id = newId(), name = r.name + " (cópia)", lastUsedAt = null))
+    }
+
+    fun moveRoutine(id: String, delta: Int) = repo.updateData { a ->
+        val list = a.routines.toMutableList()
+        val i = list.indexOfFirst { it.id == id }
+        val j = i + delta
+        if (i < 0 || j !in list.indices) return@updateData a
+        val tmp = list[i]; list[i] = list[j]; list[j] = tmp
+        a.copy(routines = list)
+    }
+
+    fun addFolder(name: String) = repo.updateData { a ->
+        if (name.isBlank() || name in a.folders) a else a.copy(folders = a.folders + name.trim())
+    }
+
+    fun renameFolder(old: String, new: String) = repo.updateData { a ->
+        a.copy(
+            folders = a.folders.map { if (it == old) new.trim() else it }.distinct(),
+            routines = a.routines.map { if (it.folder == old) it.copy(folder = new.trim()) else it },
+        )
+    }
+
+    fun deleteFolder(name: String) = repo.updateData { a ->
+        a.copy(folders = a.folders - name, routines = a.routines.map { if (it.folder == name) it.copy(folder = "") else it })
+    }
+
+    // ---------- Treino ativo ----------
+
+    fun startEmptyWorkout() {
+        if (d.active != null) return
+        repo.updateData { it.copy(active = Workout(name = defaultWorkoutName())) }
+    }
+
+    fun startRoutine(routine: Routine) {
+        if (d.active != null) return
+        val exercises = routine.exercises.map { re ->
+            val prev = previousSets(re.exerciseId, d.workouts).filter { it.type != SetType.WARMUP }
+            var normalIdx = 0
+            WorkoutExercise(
+                exerciseId = re.exerciseId,
+                notes = re.notes,
+                restSeconds = re.restSeconds,
+                supersetGroup = re.supersetGroup,
+                repRange = re.repRange,
+                sets = re.sets.map { ps ->
+                    val p = if (ps.type != SetType.WARMUP) prev.getOrNull(normalIdx++) else null
+                    val fill = s.prefillFromPrevious && p != null
+                    WorkoutSet(
+                        type = ps.type,
+                        weight = ps.weight ?: if (fill) p?.weight else null,
+                        reps = ps.reps ?: if (fill) p?.reps else null,
+                        durationSec = ps.durationSec ?: if (fill) p?.durationSec else null,
+                        distanceKm = ps.distanceKm ?: if (fill) p?.distanceKm else null,
+                    )
+                },
+            )
+        }
+        repo.updateData { a ->
+            a.copy(
+                active = Workout(name = routine.name, routineId = routine.id, exercises = exercises),
+                routines = a.routines.map { if (it.id == routine.id) it.copy(lastUsedAt = System.currentTimeMillis()) else it },
+            )
+        }
+    }
+
+    fun repeatWorkout(w: Workout) {
+        if (d.active != null) return
+        val copy = w.copy(
+            id = newId(), startedAt = System.currentTimeMillis(), endedAt = null, rating = 0, notes = "",
+            exercises = w.exercises.map { ex -> ex.copy(id = newId(), sets = ex.sets.map { it.copy(id = newId(), done = false) }) },
+        )
+        repo.updateData { it.copy(active = copy) }
+    }
+
+    private fun defaultWorkoutName(): String {
+        val h = java.time.LocalTime.now().hour
+        return when (h) {
+            in 5..11 -> "Treino da manhã"
+            in 12..17 -> "Treino da tarde"
+            else -> "Treino da noite"
+        }
+    }
+
+    private fun updateActive(block: (Workout) -> Workout) = repo.updateData { a ->
+        a.active?.let { a.copy(active = block(it)) } ?: a
+    }
+
+    private fun updateExercise(exId: String, block: (WorkoutExercise) -> WorkoutExercise) = updateActive { w ->
+        w.copy(exercises = w.exercises.map { if (it.id == exId) block(it) else it })
+    }
+
+    fun renameActive(name: String) = updateActive { it.copy(name = name) }
+    fun setActiveNotes(notes: String) = updateActive { it.copy(notes = notes) }
+
+    fun addExercisesToActive(ids: List<String>) = updateActive { w ->
+        w.copy(exercises = w.exercises + ids.map { id ->
+            val prev = previousSets(id, d.workouts).filter { it.type != SetType.WARMUP }
+            val count = prev.size.coerceIn(1, 6).takeIf { prev.isNotEmpty() } ?: 3
+            WorkoutExercise(
+                exerciseId = id,
+                sets = List(count) { i ->
+                    val p = prev.getOrNull(i)
+                    if (s.prefillFromPrevious && p != null)
+                        WorkoutSet(weight = p.weight, reps = p.reps, durationSec = p.durationSec, distanceKm = p.distanceKm)
+                    else WorkoutSet()
+                },
+            )
+        })
+    }
+
+    fun removeExercise(exId: String) = updateActive { w -> w.copy(exercises = w.exercises.filterNot { it.id == exId }) }
+
+    fun replaceExercise(exId: String, newExerciseId: String) = updateExercise(exId) { it.copy(exerciseId = newExerciseId) }
+
+    fun moveExercise(exId: String, delta: Int) = updateActive { w ->
+        val list = w.exercises.toMutableList()
+        val i = list.indexOfFirst { it.id == exId }
+        val j = i + delta
+        if (i < 0 || j !in list.indices) return@updateActive w
+        val tmp = list[i]; list[i] = list[j]; list[j] = tmp
+        w.copy(exercises = list)
+    }
+
+    fun toggleSuperset(exId: String) = updateActive { w ->
+        val i = w.exercises.indexOfFirst { it.id == exId }
+        if (i < 0 || i >= w.exercises.lastIndex) return@updateActive w
+        val cur = w.exercises[i]
+        val next = w.exercises[i + 1]
+        val list = w.exercises.toMutableList()
+        if (cur.supersetGroup != null && cur.supersetGroup == next.supersetGroup) {
+            list[i + 1] = next.copy(supersetGroup = null)
+        } else {
+            val g = cur.supersetGroup ?: ((w.exercises.mapNotNull { it.supersetGroup }.maxOrNull() ?: 0) + 1)
+            list[i] = cur.copy(supersetGroup = g)
+            list[i + 1] = next.copy(supersetGroup = g)
+        }
+        w.copy(exercises = list)
+    }
+
+    fun setExerciseNotesActive(exId: String, notes: String) = updateExercise(exId) { it.copy(notes = notes) }
+    fun setExerciseRestActive(exId: String, sec: Int?) = updateExercise(exId) { it.copy(restSeconds = sec) }
+
+    fun addSet(exId: String) = updateExercise(exId) { ex ->
+        val last = ex.sets.lastOrNull()
+        ex.copy(sets = ex.sets + WorkoutSet(
+            type = if (last?.type == SetType.WARMUP) SetType.NORMAL else (last?.type ?: SetType.NORMAL),
+            weight = last?.weight, reps = last?.reps, durationSec = last?.durationSec, distanceKm = last?.distanceKm,
+        ))
+    }
+
+    fun removeSet(exId: String, setId: String) = updateExercise(exId) { ex -> ex.copy(sets = ex.sets.filterNot { it.id == setId }) }
+
+    fun updateSet(exId: String, setId: String, block: (WorkoutSet) -> WorkoutSet) = updateExercise(exId) { ex ->
+        ex.copy(sets = ex.sets.map { if (it.id == setId) block(it) else it })
+    }
+
+    fun toggleSetDone(exId: String, setId: String) {
+        val w = d.active ?: return
+        val ex = w.exercises.firstOrNull { it.id == exId } ?: return
+        val set = ex.sets.firstOrNull { it.id == setId } ?: return
+        val info = exercise(ex.exerciseId)
+        val nowDone = !set.done
+        val prev = previousSets(ex.exerciseId, d.workouts)
+        val idx = ex.sets.indexOf(set)
+        updateSet(exId, setId) {
+            val p = prev.getOrNull(idx)
+            // Ao concluir uma serie vazia, usa o valor anterior como referencia
+            if (nowDone && it.weight == null && it.reps == null && it.durationSec == null && p != null)
+                it.copy(done = true, weight = p.weight, reps = p.reps, durationSec = p.durationSec, distanceKm = p.distanceKm)
+            else it.copy(done = nowDone)
+        }
+        if (!nowDone) return
+        if (s.vibrate) vibrate(30)
+
+        // Detecta PR
+        if (s.showPrNotifications && set.type != SetType.WARMUP && info != null) {
+            val done = d.active?.exercises?.firstOrNull { it.id == exId }?.sets?.firstOrNull { it.id == setId }
+            if (done != null && (done.weight ?: 0.0) > 0 && (done.reps ?: 0) > 0) {
+                val best = bestOneRmBefore(ex.exerciseId, d.workouts, Long.MAX_VALUE, s.oneRmFormula)
+                val cur = oneRepMax(done.weight ?: 0.0, done.reps ?: 0, s.oneRmFormula)
+                if (best > 0 && cur > best + 0.01) _messages.tryEmit("Novo recorde em ${info.name}! 1RM est. ${s.fmtWeight(cur)}")
+            }
+        }
+
+        // Superset: so descansa depois do ultimo exercicio do grupo
+        val group = ex.supersetGroup
+        if (group != null) {
+            val members = w.exercises.filter { it.supersetGroup == group }
+            if (members.lastOrNull()?.id != ex.id) return
+        }
+        if (s.autoStartRest) startRest(info?.name ?: "", restFor(ex.exerciseId, ex.restSeconds))
+    }
+
+    fun startRest(name: String, seconds: Int) {
+        if (seconds <= 0) return
+        _rest.value = RestTimer(name, System.currentTimeMillis() + seconds * 1000L, seconds)
+        restJob?.cancel()
+        restJob = viewModelScope.launch {
+            while (true) {
+                val r = _rest.value ?: break
+                if (System.currentTimeMillis() >= r.endsAt) {
+                    _rest.value = null
+                    if (s.vibrate) vibratePattern()
+                    break
+                }
+                delay(250)
+            }
+        }
+    }
+
+    fun adjustRest(deltaSec: Int) {
+        val r = _rest.value ?: return
+        val ends = r.endsAt + deltaSec * 1000L
+        if (ends <= System.currentTimeMillis()) skipRest() else _rest.value = r.copy(endsAt = ends, total = (r.total + deltaSec).coerceAtLeast(1))
+    }
+
+    fun skipRest() {
+        restJob?.cancel()
+        _rest.value = null
+    }
+
+    fun discardWorkout() {
+        skipRest()
+        repo.updateData { it.copy(active = null) }
+    }
+
+    /** Finaliza o treino; retorna o id salvo ou null se nada foi concluido. */
+    fun finishWorkout(updateRoutine: Boolean): String? {
+        val w = d.active ?: return null
+        skipRest()
+        val cleaned = w.copy(
+            endedAt = System.currentTimeMillis(),
+            exercises = w.exercises.map { ex -> ex.copy(sets = ex.sets.filter { it.done }) }.filter { it.sets.isNotEmpty() },
+        )
+        if (cleaned.exercises.isEmpty()) {
+            repo.updateData { it.copy(active = null) }
+            return null
+        }
+        repo.updateData { a ->
+            var routines = a.routines
+            if (updateRoutine && w.routineId != null) {
+                routines = routines.map { r ->
+                    if (r.id != w.routineId) r else r.copy(exercises = w.exercises.map { ex ->
+                        RoutineExercise(
+                            exerciseId = ex.exerciseId,
+                            sets = ex.sets.map { PlannedSet(type = it.type) },
+                            restSeconds = ex.restSeconds,
+                            notes = ex.notes,
+                            supersetGroup = ex.supersetGroup,
+                            repRange = ex.repRange,
+                        )
+                    })
+                }
+            }
+            a.copy(active = null, workouts = a.workouts + cleaned, routines = routines)
+        }
+        return cleaned.id
+    }
+
+    fun routineChanged(): Boolean {
+        val w = d.active ?: return false
+        val r = d.routines.firstOrNull { it.id == w.routineId } ?: return false
+        if (r.exercises.map { it.exerciseId } != w.exercises.map { it.exerciseId }) return true
+        return r.exercises.zip(w.exercises).any { (a, b) -> a.sets.size != b.sets.size }
+    }
+
+    // ---------- Historico ----------
+
+    fun updateWorkout(w: Workout) = repo.updateData { a -> a.copy(workouts = a.workouts.map { if (it.id == w.id) w else it }) }
+    fun deleteWorkout(id: String) = repo.updateData { a -> a.copy(workouts = a.workouts.filterNot { it.id == id }) }
+
+    fun saveWorkoutAsRoutine(w: Workout) {
+        val r = Routine(
+            name = w.name,
+            exercises = w.exercises.map { ex ->
+                RoutineExercise(ex.exerciseId, ex.sets.map { PlannedSet(type = it.type) }, ex.restSeconds, ex.notes, ex.supersetGroup, ex.repRange)
+            },
+        )
+        saveRoutine(r)
+        _messages.tryEmit("Rotina \"${r.name}\" criada")
+    }
+
+    // ---------- Corpo ----------
+
+    fun saveBody(e: BodyEntry) = repo.updateData { a ->
+        val exists = a.body.any { it.id == e.id }
+        a.copy(body = (if (exists) a.body.map { if (it.id == e.id) e else it } else a.body + e).sortedBy { it.date })
+    }
+
+    fun deleteBody(id: String) = repo.updateData { a -> a.copy(body = a.body.filterNot { it.id == id }) }
+
+    // ---------- Configuracoes ----------
+
+    fun updateSettings(block: (Settings) -> Settings) = repo.updateSettings(block)
+
+    fun exportJson() = repo.exportJson()
+    fun importJson(text: String): Boolean = runCatching { repo.importJson(text) }.isSuccess
+    fun resetAll() { skipRest(); repo.resetAll() }
+
+    fun toast(msg: String) { _messages.tryEmit(msg) }
+
+    // ---------- Haptica ----------
+
+    private fun vibrator(): Vibrator? {
+        val ctx = getApplication<Application>()
+        return if (Build.VERSION.SDK_INT >= 31) {
+            (ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+    }
+
+    private fun vibrate(ms: Long) = runCatching {
+        vibrator()?.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
+    }
+
+    private fun vibratePattern() = runCatching {
+        vibrator()?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 250, 120, 250, 120, 400), -1))
+    }
+
+    fun flush() = repo.flush()
+}

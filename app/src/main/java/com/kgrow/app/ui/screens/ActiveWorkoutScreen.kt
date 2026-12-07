@@ -1,0 +1,608 @@
+package com.kgrow.app.ui.screens
+
+import androidx.compose.animation.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavHostController
+import com.kgrow.app.AppViewModel
+import com.kgrow.app.RestTimer
+import com.kgrow.app.data.*
+import com.kgrow.app.ui.Routes
+import com.kgrow.app.ui.components.*
+import com.kgrow.app.ui.theme.LocalSpacing
+import com.kgrow.app.ui.theme.TagColors
+import kotlinx.coroutines.delay
+
+fun parseNum(s: String): Double? = s.replace(',', '.').toDoubleOrNull()
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ActiveWorkoutScreen(vm: AppViewModel, nav: NavHostController) {
+    val data by vm.data.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val rest by vm.rest.collectAsStateWithLifecycle()
+    val w = data.active
+    val sp = LocalSpacing.current
+
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(250) } }
+
+    var showPicker by remember { mutableStateOf(false) }
+    var replaceTarget by remember { mutableStateOf<String?>(null) }
+    var showFinish by remember { mutableStateOf(false) }
+    var showDiscard by remember { mutableStateOf(false) }
+    var showRename by remember { mutableStateOf(false) }
+    var restDialogFor by remember { mutableStateOf<WorkoutExercise?>(null) }
+    var notesFor by remember { mutableStateOf<WorkoutExercise?>(null) }
+    var showPlates by remember { mutableStateOf<Double?>(null) }
+
+    if (w == null) {
+        LaunchedEffect(Unit) { nav.popBackStack() }
+        return
+    }
+
+    val recentIds = remember(data.workouts) {
+        data.workouts.sortedByDescending { it.startedAt }.flatMap { it.exercises.map { e -> e.exerciseId } }.distinct()
+    }
+    val doneSets = w.exercises.sumOf { e -> e.sets.count { it.done } }
+    val totalSets = w.exercises.sumOf { it.sets.size }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.Default.KeyboardArrowDown, "Minimizar") } },
+                title = {
+                    Column(Modifier.clickable { showRename = true }) {
+                        Text(w.name, fontWeight = FontWeight.ExtraBold, maxLines = 1, style = MaterialTheme.typography.titleMedium)
+                        Text(fmtDuration(w.durationMillis(now)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { showPlates = 60.0 }) { Icon(Icons.Outlined.Calculate, "Calculadora de anilhas") }
+                    IconButton(onClick = { vm.startRest("Descanso", settings.defaultRest) }) { Icon(Icons.Outlined.Timer, "Timer") }
+                    Button(onClick = { showFinish = true }, contentPadding = PaddingValues(horizontal = 16.dp), modifier = Modifier.padding(end = 8.dp)) {
+                        Text("Concluir")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            )
+        },
+    ) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            // progresso geral
+            LinearProgressIndicator(
+                progress = { if (totalSets == 0) 0f else doneSets / totalSets.toFloat() },
+                modifier = Modifier.fillMaxWidth().height(3.dp),
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                drawStopIndicator = {},
+            )
+            AnimatedVisibility(rest != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                rest?.let { RestCard(it, now, vm) }
+            }
+            LazyColumn(
+                Modifier.fillMaxSize().imePadding(),
+                contentPadding = PaddingValues(horizontal = sp.screen, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(sp.gap),
+            ) {
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatTile("Volume", settings.fmtVolume(w.volume(settings.countWarmupInVolume)), Modifier.weight(1f), Icons.Outlined.FitnessCenter)
+                        StatTile("Séries", "$doneSets/$totalSets", Modifier.weight(1f), Icons.Outlined.Layers)
+                    }
+                }
+                if (w.exercises.isEmpty()) item {
+                    EmptyState(Icons.Outlined.FitnessCenter, "Treino vazio", "Adicione exercícios para começar a registrar suas séries.")
+                }
+                items(w.exercises, key = { it.id }) { ex ->
+                    val idx = w.exercises.indexOf(ex)
+                    val next = w.exercises.getOrNull(idx + 1)
+                    val linkedNext = ex.supersetGroup != null && next?.supersetGroup == ex.supersetGroup
+                    ActiveExerciseCard(
+                        vm = vm, ex = ex, data = data, settings = settings,
+                        isLast = idx == w.exercises.lastIndex, isFirst = idx == 0, linkedNext = linkedNext,
+                        onOpen = { nav.navigate(Routes.exercise(ex.exerciseId)) },
+                        onReplace = { replaceTarget = ex.id },
+                        onRest = { restDialogFor = ex },
+                        onNotes = { notesFor = ex },
+                        onPlates = { kg -> showPlates = kg },
+                    )
+                }
+                item {
+                    Button(
+                        onClick = { showPicker = true },
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.primary),
+                    ) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Adicionar exercício") }
+                }
+                item {
+                    OutlinedTextField(
+                        value = w.notes, onValueChange = vm::setActiveNotes,
+                        label = { Text("Notas do treino") },
+                        modifier = Modifier.fillMaxWidth(), minLines = 2,
+                    )
+                }
+                item {
+                    TextButton(onClick = { showDiscard = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Descartar treino", color = MaterialTheme.colorScheme.error)
+                    }
+                    Spacer(Modifier.height(80.dp))
+                }
+            }
+        }
+    }
+
+    if (showPicker || replaceTarget != null) {
+        ExercisePickerDialog(
+            exercises = vm.allExercises(data),
+            favorites = data.favoriteExercises,
+            recentIds = recentIds,
+            multiSelect = replaceTarget == null,
+            title = if (replaceTarget != null) "Substituir exercício" else "Adicionar exercícios",
+            onDismiss = { showPicker = false; replaceTarget = null },
+            onPicked = { ids ->
+                val target = replaceTarget
+                if (target != null) vm.replaceExercise(target, ids.first()) else vm.addExercisesToActive(ids)
+                showPicker = false; replaceTarget = null
+            },
+        )
+    }
+    if (showRename) TextInputDialog("Nome do treino", w.name, "Nome", onConfirm = vm::renameActive, onDismiss = { showRename = false })
+    if (showDiscard) ConfirmDialog(
+        "Descartar treino?", "Tudo que foi registrado neste treino será perdido.", "Descartar",
+        onConfirm = { vm.discardWorkout(); nav.popBackStack() }, onDismiss = { showDiscard = false }, destructive = true,
+    )
+    restDialogFor?.let { ex ->
+        RestPickerDialog(
+            current = vm.restFor(ex.exerciseId, ex.restSeconds),
+            onPick = { sec -> vm.setExerciseRestActive(ex.id, sec); vm.setExerciseRest(ex.exerciseId, sec) },
+            onDismiss = { restDialogFor = null },
+        )
+    }
+    notesFor?.let { ex ->
+        var text by remember(ex.id) { mutableStateOf(ex.notes) }
+        AlertDialog(
+            onDismissRequest = { notesFor = null },
+            title = { Text("Notas") },
+            text = { OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), minLines = 3, placeholder = { Text("Ex.: banco no 3, pegada fechada") }) },
+            confirmButton = { TextButton(onClick = { vm.setExerciseNotesActive(ex.id, text); notesFor = null }) { Text("Salvar") } },
+            dismissButton = { TextButton(onClick = { notesFor = null }) { Text("Cancelar") } },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        )
+    }
+    showPlates?.let { kg -> PlateCalculatorDialog(settings, kg) { showPlates = null } }
+    if (showFinish) FinishDialog(vm, w, settings, onDismiss = { showFinish = false }) { updateRoutine ->
+        showFinish = false
+        val id = vm.finishWorkout(updateRoutine)
+        nav.popBackStack()
+        if (id != null) nav.navigate(Routes.workoutDetail(id)) { launchSingleTop = true }
+        else vm.toast("Nenhuma série concluída — treino descartado")
+    }
+}
+
+@Composable
+private fun RestCard(r: RestTimer, now: Long, vm: AppViewModel) {
+    val left = ((r.endsAt - now) / 1000.0).coerceAtLeast(0.0)
+    val progress = (left / r.total).toFloat().coerceIn(0f, 1f)
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Descanso", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(fmtSeconds(kotlin.math.ceil(left).toInt()), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
+                    if (r.exerciseName.isNotBlank()) Text(r.exerciseName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+                FilledTonalButton(onClick = { vm.adjustRest(-15) }, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("−15") }
+                Spacer(Modifier.width(6.dp))
+                FilledTonalButton(onClick = { vm.adjustRest(15) }, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("+15") }
+                Spacer(Modifier.width(6.dp))
+                Button(onClick = vm::skipRest, contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Pular") }
+            }
+            Spacer(Modifier.height(10.dp))
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                drawStopIndicator = {},
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActiveExerciseCard(
+    vm: AppViewModel,
+    ex: WorkoutExercise,
+    data: AppData,
+    settings: Settings,
+    isFirst: Boolean,
+    isLast: Boolean,
+    linkedNext: Boolean,
+    onOpen: () -> Unit,
+    onReplace: () -> Unit,
+    onRest: () -> Unit,
+    onNotes: () -> Unit,
+    onPlates: (Double) -> Unit,
+) {
+    val info = vm.exercise(ex.exerciseId, data)
+    val type = info?.type ?: ExerciseType.WEIGHT_REPS
+    val previous = remember(ex.exerciseId, data.workouts) { previousSets(ex.exerciseId, data.workouts) }
+    var menu by remember { mutableStateOf(false) }
+    val groupColor = ex.supersetGroup?.let { TagColors[it % TagColors.size] }
+    val permanentNote = data.exerciseNotes[ex.exerciseId]
+
+    Column {
+        AppCard(padding = 0.dp) {
+            Row {
+                if (groupColor != null) Box(Modifier.width(4.dp).fillMaxHeight().background(groupColor))
+                Column(Modifier.padding(vertical = 12.dp)) {
+                    Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
+                            ExerciseAvatar(info, 40.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text(info?.name ?: "Exercício removido", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, maxLines = 2)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 2.dp)) {
+                                    if (groupColor != null) Pill("Superset", color = groupColor.copy(alpha = 0.18f), textColor = groupColor)
+                                    if (ex.repRange.isNotBlank()) Pill("${ex.repRange} reps")
+                                }
+                            }
+                        }
+                        Pill("⏱ ${fmtSeconds(vm.restFor(ex.exerciseId, ex.restSeconds))}", modifier = Modifier.clickable(onClick = onRest))
+                        Box {
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Opções") }
+                            DropdownMenu(menu, { menu = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                                DropdownMenuItem(text = { Text("Notas") }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.Notes, null) }, onClick = { menu = false; onNotes() })
+                                DropdownMenuItem(text = { Text("Tempo de descanso") }, leadingIcon = { Icon(Icons.Outlined.Timer, null) }, onClick = { menu = false; onRest() })
+                                DropdownMenuItem(text = { Text("Substituir") }, leadingIcon = { Icon(Icons.Default.SwapHoriz, null) }, onClick = { menu = false; onReplace() })
+                                if (!isLast) DropdownMenuItem(
+                                    text = { Text(if (linkedNext) "Desfazer superset" else "Superset com o próximo") },
+                                    leadingIcon = { Icon(Icons.Default.Link, null) },
+                                    onClick = { menu = false; vm.toggleSuperset(ex.id) },
+                                )
+                                if (!isFirst) DropdownMenuItem(text = { Text("Mover para cima") }, leadingIcon = { Icon(Icons.Default.ArrowUpward, null) }, onClick = { menu = false; vm.moveExercise(ex.id, -1) })
+                                if (!isLast) DropdownMenuItem(text = { Text("Mover para baixo") }, leadingIcon = { Icon(Icons.Default.ArrowDownward, null) }, onClick = { menu = false; vm.moveExercise(ex.id, 1) })
+                                DropdownMenuItem(
+                                    text = { Text("Remover", color = MaterialTheme.colorScheme.error) },
+                                    leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                                    onClick = { menu = false; vm.removeExercise(ex.id) },
+                                )
+                            }
+                        }
+                    }
+                    if (!permanentNote.isNullOrBlank()) NoteLine(permanentNote, pinned = true)
+                    if (ex.notes.isNotBlank()) NoteLine(ex.notes, pinned = false)
+
+                    Spacer(Modifier.height(8.dp))
+                    SetHeader(type, settings)
+                    var normalIndex = 0
+                    var prevIndex = 0
+                    ex.sets.forEach { set ->
+                        val label = if (set.type == SetType.NORMAL) "${++normalIndex}" else set.type.short
+                        val prev = previous.getOrNull(prevIndex++)
+                        key(set.id) {
+                            SetRow(vm, ex, set, label, prev, type, settings, onPlates)
+                        }
+                    }
+                    TextButton(
+                        onClick = { vm.addSet(ex.id) },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    ) { Icon(Icons.Default.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Adicionar série") }
+                }
+            }
+        }
+        if (linkedNext && groupColor != null) {
+            Box(Modifier.padding(start = 28.dp).width(3.dp).height(12.dp).background(groupColor))
+        }
+    }
+}
+
+@Composable
+private fun NoteLine(text: String, pinned: Boolean) {
+    Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.Top) {
+        Icon(if (pinned) Icons.Outlined.PushPin else Icons.AutoMirrored.Filled.Notes, null, Modifier.size(14.dp).padding(top = 2.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(6.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private val colSet = 34.dp
+private val colCheck = 40.dp
+
+@Composable
+private fun SetHeader(type: ExerciseType, settings: Settings) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        val st = MaterialTheme.typography.labelSmall
+        val c = MaterialTheme.colorScheme.onSurfaceVariant
+        Text("SÉRIE", Modifier.width(colSet), style = st, color = c, textAlign = TextAlign.Center)
+        if (settings.showPrevious) Text("ANTERIOR", Modifier.weight(1.3f), style = st, color = c, textAlign = TextAlign.Center)
+        if (type.usesWeight) Text(if (type == ExerciseType.WEIGHTED_BODYWEIGHT) "+${settings.unit.label.uppercase()}" else settings.unit.label.uppercase(), Modifier.weight(1f), style = st, color = c, textAlign = TextAlign.Center)
+        if (type.usesDistance) Text("KM", Modifier.weight(1f), style = st, color = c, textAlign = TextAlign.Center)
+        if (type.usesReps) Text("REPS", Modifier.weight(1f), style = st, color = c, textAlign = TextAlign.Center)
+        if (type.usesDuration) Text(if (type == ExerciseType.DURATION) "SEG" else "MIN", Modifier.weight(1f), style = st, color = c, textAlign = TextAlign.Center)
+        if (settings.showRpe) Text("RPE", Modifier.width(48.dp), style = st, color = c, textAlign = TextAlign.Center)
+        Spacer(Modifier.width(colCheck))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SetRow(
+    vm: AppViewModel,
+    ex: WorkoutExercise,
+    set: WorkoutSet,
+    label: String,
+    prev: WorkoutSet?,
+    type: ExerciseType,
+    settings: Settings,
+    onPlates: (Double) -> Unit,
+) {
+    val sp = LocalSpacing.current
+    var typeMenu by remember { mutableStateOf(false) }
+    val dismiss = rememberSwipeToDismissBoxState(confirmValueChange = {
+        if (it == SwipeToDismissBoxValue.EndToStart) { vm.removeSet(ex.id, set.id); true } else false
+    })
+    val doneBg = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
+    val rowBg = if (set.done) doneBg else Color.Transparent
+
+    SwipeToDismissBox(
+        state = dismiss,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = {
+            Box(
+                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.error).padding(end = 20.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) { Icon(Icons.Default.Delete, "Excluir", tint = MaterialTheme.colorScheme.onError) }
+        },
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .background(rowBg)
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // tipo da serie
+            Box(Modifier.width(colSet)) {
+                val tColor = when (set.type) {
+                    SetType.WARMUP -> Color(0xFFFFB347)
+                    SetType.DROP -> Color(0xFF38BDF8)
+                    SetType.FAILURE -> Color(0xFFFF5C5C)
+                    SetType.NORMAL -> MaterialTheme.colorScheme.onSurface
+                }
+                Box(
+                    Modifier.size(30.dp).clip(RoundedCornerShape(8.dp))
+                        .background(if (set.type == SetType.NORMAL) MaterialTheme.colorScheme.surfaceContainerHighest else tColor.copy(alpha = 0.18f))
+                        .clickable { typeMenu = true },
+                    contentAlignment = Alignment.Center,
+                ) { Text(label, fontWeight = FontWeight.Black, color = tColor, fontSize = 14.sp) }
+                DropdownMenu(typeMenu, { typeMenu = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    SetType.entries.forEach { t ->
+                        DropdownMenuItem(
+                            text = { Text(t.label) },
+                            leadingIcon = { Text(t.short.ifEmpty { "#" }, fontWeight = FontWeight.Black) },
+                            onClick = { typeMenu = false; vm.updateSet(ex.id, set.id) { it.copy(type = t) } },
+                        )
+                    }
+                    if (type.usesWeight && (set.weight ?: 0.0) > 0) DropdownMenuItem(
+                        text = { Text("Calcular anilhas") }, leadingIcon = { Icon(Icons.Outlined.Calculate, null) },
+                        onClick = { typeMenu = false; onPlates(set.weight ?: 0.0) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Excluir série", color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                        onClick = { typeMenu = false; vm.removeSet(ex.id, set.id) },
+                    )
+                }
+            }
+            // anterior
+            if (settings.showPrevious) {
+                Text(
+                    prev?.let { settings.describeSet(it, type) } ?: "—",
+                    modifier = Modifier.weight(1.3f).clip(MaterialTheme.shapes.small).clickable(enabled = prev != null) {
+                        prev?.let { p -> vm.updateSet(ex.id, set.id) { it.copy(weight = p.weight, reps = p.reps, durationSec = p.durationSec, distanceKm = p.distanceKm) } }
+                    }.padding(vertical = 8.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center, maxLines = 1,
+                )
+            }
+            val cellMod = Modifier.padding(horizontal = 3.dp)
+            if (type.usesWeight) {
+                NumberCell(
+                    value = set.weight?.let { fmtNum(settings.toDisplay(it)) } ?: "",
+                    onValueChange = { v -> vm.updateSet(ex.id, set.id) { it.copy(weight = parseNum(v)?.let(settings::fromDisplay)) } },
+                    placeholder = prev?.weight?.let { fmtNum(settings.toDisplay(it)) } ?: "0",
+                    modifier = cellMod.weight(1f), highlighted = set.done, height = sp.row - 6.dp,
+                )
+            }
+            if (type.usesDistance) {
+                NumberCell(
+                    value = set.distanceKm?.let { fmtNum(it) } ?: "",
+                    onValueChange = { v -> vm.updateSet(ex.id, set.id) { it.copy(distanceKm = parseNum(v)) } },
+                    placeholder = prev?.distanceKm?.let { fmtNum(it) } ?: "0",
+                    modifier = cellMod.weight(1f), highlighted = set.done, height = sp.row - 6.dp,
+                )
+            }
+            if (type.usesReps) {
+                NumberCell(
+                    value = set.reps?.toString() ?: "",
+                    onValueChange = { v -> vm.updateSet(ex.id, set.id) { it.copy(reps = v.toIntOrNull()) } },
+                    placeholder = prev?.reps?.toString() ?: ex.repRange.substringAfterLast('-').ifBlank { "0" },
+                    modifier = cellMod.weight(1f), decimal = false, highlighted = set.done, height = sp.row - 6.dp,
+                )
+            }
+            if (type.usesDuration) {
+                val isMin = type == ExerciseType.DISTANCE_DURATION
+                NumberCell(
+                    value = set.durationSec?.let { if (isMin) fmtNum(it / 60.0) else it.toString() } ?: "",
+                    onValueChange = { v ->
+                        vm.updateSet(ex.id, set.id) { it.copy(durationSec = parseNum(v)?.let { n -> if (isMin) (n * 60).toInt() else n.toInt() }) }
+                    },
+                    placeholder = prev?.durationSec?.let { if (isMin) fmtNum(it / 60.0) else it.toString() } ?: "0",
+                    modifier = cellMod.weight(1f), decimal = isMin, highlighted = set.done, height = sp.row - 6.dp,
+                )
+            }
+            if (settings.showRpe) {
+                NumberCell(
+                    value = set.rpe?.let { fmtNum(it) } ?: "",
+                    onValueChange = { v -> vm.updateSet(ex.id, set.id) { it.copy(rpe = parseNum(v)?.coerceIn(1.0, 10.0)) } },
+                    placeholder = "–",
+                    modifier = cellMod.width(48.dp), highlighted = set.done, height = sp.row - 6.dp,
+                )
+            }
+            // check
+            Box(
+                Modifier.padding(start = 4.dp).size(colCheck - 4.dp).clip(RoundedCornerShape(10.dp))
+                    .background(if (set.done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .clickable { vm.toggleSetDone(ex.id, set.id) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Default.Check, "Concluir série", tint = if (set.done) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+fun RestPickerDialog(current: Int, onPick: (Int?) -> Unit, onDismiss: () -> Unit) {
+    val options = listOf(0, 30, 45, 60, 75, 90, 105, 120, 150, 180, 240, 300)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Tempo de descanso") },
+        text = {
+            Column {
+                Text("Vale para este exercício nos próximos treinos.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(12.dp))
+                options.chunked(4).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
+                        row.forEach { sec ->
+                            FilterChip(
+                                selected = sec == current,
+                                onClick = { onPick(sec); onDismiss() },
+                                label = { Text(if (sec == 0) "Off" else fmtSeconds(sec), Modifier.fillMaxWidth(), textAlign = TextAlign.Center) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onPick(null); onDismiss() }) { Text("Usar padrão") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Fechar") } },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    )
+}
+
+@Composable
+private fun FinishDialog(vm: AppViewModel, w: Workout, settings: Settings, onDismiss: () -> Unit, onFinish: (Boolean) -> Unit) {
+    val pending = w.exercises.sumOf { e -> e.sets.count { !it.done } }
+    val changed = remember { vm.routineChanged() }
+    var updateRoutine by remember { mutableStateOf(true) }
+    if (!settings.confirmFinish && pending == 0 && !changed) {
+        LaunchedEffect(Unit) { onFinish(false) }
+        return
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Default.EmojiEvents, null, tint = MaterialTheme.colorScheme.primary) },
+        title = { Text("Concluir treino?") },
+        text = {
+            Column {
+                Text("${fmtDurationShort(w.durationMillis())} · ${settings.fmtVolume(w.volume(settings.countWarmupInVolume))} · ${w.setCount()} séries")
+                if (pending > 0) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("$pending ${if (pending == 1) "série não concluída será descartada" else "séries não concluídas serão descartadas"}.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (changed) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { updateRoutine = !updateRoutine }) {
+                        Checkbox(updateRoutine, { updateRoutine = it })
+                        Text("Atualizar a rotina com as mudanças deste treino")
+                    }
+                }
+            }
+        },
+        confirmButton = { Button(onClick = { onFinish(changed && updateRoutine) }) { Text("Concluir") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Voltar") } },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    )
+}
+
+@Composable
+fun PlateCalculatorDialog(settings: Settings, initialKg: Double, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf(fmtNum(settings.toDisplay(initialKg))) }
+    val totalKg = parseNum(text)?.let(settings::fromDisplay) ?: 0.0
+    val (plates, rest) = platesPerSide(totalKg, settings.barWeight, settings.plates)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Calculadora de anilhas") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    text, { text = it }, label = { Text("Peso total (${settings.unit.label})") }, singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("Barra: ${settings.fmtWeight(settings.barWeight)} · por lado:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(12.dp))
+                PlateVisual(plates)
+                Spacer(Modifier.height(12.dp))
+                if (plates.isEmpty()) Text("Só a barra.", style = MaterialTheme.typography.bodyMedium)
+                else Text(plates.groupBy { it }.entries.joinToString("  ·  ") { "${it.value.size}× ${settings.fmtWeight(it.key)}" }, style = MaterialTheme.typography.titleSmall)
+                if (rest > 0.01) Text("Faltam ${settings.fmtWeight(rest)} para fechar o peso exato.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Fechar") } },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    )
+}
+
+@Composable
+fun PlateVisual(plates: List<Double>) {
+    val maxP = plates.maxOrNull() ?: 25.0
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(90.dp)) {
+        Box(Modifier.width(40.dp).height(10.dp).background(MaterialTheme.colorScheme.outline))
+        Box(Modifier.width(8.dp).height(26.dp).background(MaterialTheme.colorScheme.outline))
+        plates.forEach { p ->
+            val h = (40 + 50 * (p / maxP.coerceAtLeast(25.0))).dp
+            val c = when {
+                p >= 25 -> Color(0xFFFF5C5C)
+                p >= 20 -> Color(0xFF38BDF8)
+                p >= 15 -> Color(0xFFFFD43B)
+                p >= 10 -> Color(0xFF4ADE80)
+                p >= 5 -> Color(0xFFE5E5E5)
+                else -> Color(0xFF9CA3AF)
+            }
+            Box(Modifier.padding(horizontal = 1.dp).width(12.dp).height(h).clip(RoundedCornerShape(3.dp)).background(c))
+        }
+        Box(Modifier.weight(1f).height(10.dp).background(MaterialTheme.colorScheme.outline))
+    }
+}

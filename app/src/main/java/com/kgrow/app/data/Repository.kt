@@ -1,0 +1,102 @@
+package com.kgrow.app.data
+
+import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.File
+
+@Serializable
+data class Backup(
+    val version: Int = 1,
+    val exportedAt: Long = System.currentTimeMillis(),
+    val data: AppData,
+    val settings: Settings,
+)
+
+/** Persistencia local em JSON, gravada de forma atomica. */
+@OptIn(FlowPreview::class)
+class Repository(context: Context) {
+
+    private val dir = context.filesDir
+    private val dataFile = File(dir, "kgrow-data.json")
+    private val settingsFile = File(dir, "kgrow-settings.json")
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        coerceInputValues = true
+    }
+
+    private val _data = MutableStateFlow(load(dataFile) { json.decodeFromString<AppData>(it) } ?: initialData())
+    val data: StateFlow<AppData> = _data.asStateFlow()
+
+    private val _settings = MutableStateFlow(load(settingsFile) { json.decodeFromString<Settings>(it) } ?: Settings())
+    val settings: StateFlow<Settings> = _settings.asStateFlow()
+
+    init {
+        _data.drop(1).debounce(250).onEach { write(dataFile, json.encodeToString(AppData.serializer(), it)) }.launchIn(scope)
+        _settings.drop(1).debounce(150).onEach { write(settingsFile, json.encodeToString(Settings.serializer(), it)) }.launchIn(scope)
+    }
+
+    private fun initialData() = AppData(
+        routines = ExerciseLibrary.starterRoutines(),
+        folders = listOf("PPL"),
+    )
+
+    private fun <T> load(file: File, parse: (String) -> T): T? = try {
+        if (file.exists()) parse(file.readText()) else null
+    } catch (_: Exception) {
+        val bak = File(file.parentFile, file.name + ".bak")
+        try { if (bak.exists()) parse(bak.readText()) else null } catch (_: Exception) { null }
+    }
+
+    @Synchronized
+    private fun write(file: File, content: String) {
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        tmp.writeText(content)
+        if (file.exists()) file.copyTo(File(file.parentFile, file.name + ".bak"), overwrite = true)
+        if (!tmp.renameTo(file)) {
+            file.writeText(content)
+            tmp.delete()
+        }
+    }
+
+    fun flush() {
+        val d = _data.value
+        val s = _settings.value
+        scope.launch {
+            runCatching { write(dataFile, json.encodeToString(AppData.serializer(), d)) }
+            runCatching { write(settingsFile, json.encodeToString(Settings.serializer(), s)) }
+        }
+    }
+
+    fun updateData(block: (AppData) -> AppData) = _data.update(block)
+    fun updateSettings(block: (Settings) -> Settings) = _settings.update(block)
+
+    fun exportJson(): String = json.encodeToString(Backup.serializer(), Backup(data = _data.value, settings = _settings.value))
+
+    fun importJson(text: String) {
+        val backup = json.decodeFromString(Backup.serializer(), text)
+        _data.value = backup.data
+        _settings.value = backup.settings.copy(onboarded = true)
+    }
+
+    fun resetAll() {
+        _data.value = initialData()
+        _settings.value = Settings(onboarded = true)
+    }
+}

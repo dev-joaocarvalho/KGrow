@@ -1,0 +1,209 @@
+package com.kgrow.app.data
+
+import kotlinx.serialization.Serializable
+import java.util.UUID
+
+fun newId(): String = UUID.randomUUID().toString()
+
+@Serializable
+enum class MuscleGroup(val label: String) {
+    CHEST("Peito"),
+    BACK("Costas"),
+    SHOULDERS("Ombros"),
+    BICEPS("Bíceps"),
+    TRICEPS("Tríceps"),
+    FOREARMS("Antebraço"),
+    TRAPS("Trapézio"),
+    ABS("Abdômen"),
+    QUADS("Quadríceps"),
+    HAMSTRINGS("Posterior"),
+    GLUTES("Glúteos"),
+    CALVES("Panturrilha"),
+    ADDUCTORS("Adutores"),
+    FULL_BODY("Corpo todo"),
+    CARDIO("Cardio"),
+    OTHER("Outro"),
+}
+
+@Serializable
+enum class Equipment(val label: String) {
+    BARBELL("Barra"),
+    DUMBBELL("Halter"),
+    MACHINE("Máquina"),
+    CABLE("Polia"),
+    BODYWEIGHT("Peso corporal"),
+    SMITH("Smith"),
+    KETTLEBELL("Kettlebell"),
+    BAND("Elástico"),
+    EZ_BAR("Barra W"),
+    OTHER("Outro"),
+}
+
+@Serializable
+enum class ExerciseType(val label: String) {
+    WEIGHT_REPS("Peso e repetições"),
+    REPS_ONLY("Só repetições"),
+    WEIGHTED_BODYWEIGHT("Peso corporal + carga"),
+    DURATION("Tempo"),
+    DISTANCE_DURATION("Distância e tempo"),
+}
+
+val ExerciseType.usesWeight get() = this == ExerciseType.WEIGHT_REPS || this == ExerciseType.WEIGHTED_BODYWEIGHT
+val ExerciseType.usesReps get() = this == ExerciseType.WEIGHT_REPS || this == ExerciseType.REPS_ONLY || this == ExerciseType.WEIGHTED_BODYWEIGHT
+val ExerciseType.usesDuration get() = this == ExerciseType.DURATION || this == ExerciseType.DISTANCE_DURATION
+val ExerciseType.usesDistance get() = this == ExerciseType.DISTANCE_DURATION
+
+@Serializable
+enum class SetType(val short: String, val label: String) {
+    NORMAL("", "Normal"),
+    WARMUP("A", "Aquecimento"),
+    DROP("D", "Drop set"),
+    FAILURE("F", "Até a falha"),
+}
+
+@Serializable
+data class Exercise(
+    val id: String,
+    val name: String,
+    val muscle: MuscleGroup,
+    val secondary: List<MuscleGroup> = emptyList(),
+    val equipment: Equipment = Equipment.OTHER,
+    val type: ExerciseType = ExerciseType.WEIGHT_REPS,
+    val notes: String = "",
+    val custom: Boolean = false,
+)
+
+@Serializable
+data class PlannedSet(
+    val type: SetType = SetType.NORMAL,
+    val weight: Double? = null,
+    val reps: Int? = null,
+    val durationSec: Int? = null,
+    val distanceKm: Double? = null,
+)
+
+@Serializable
+data class RoutineExercise(
+    val exerciseId: String,
+    val sets: List<PlannedSet> = listOf(PlannedSet(), PlannedSet(), PlannedSet()),
+    val restSeconds: Int? = null,
+    val notes: String = "",
+    val supersetGroup: Int? = null,
+    val repRange: String = "",
+)
+
+@Serializable
+data class Routine(
+    val id: String = newId(),
+    val name: String,
+    val folder: String = "",
+    val notes: String = "",
+    val exercises: List<RoutineExercise> = emptyList(),
+    val colorIndex: Int = 0,
+    val createdAt: Long = System.currentTimeMillis(),
+    val lastUsedAt: Long? = null,
+)
+
+@Serializable
+data class WorkoutSet(
+    val id: String = newId(),
+    val type: SetType = SetType.NORMAL,
+    val weight: Double? = null,
+    val reps: Int? = null,
+    val durationSec: Int? = null,
+    val distanceKm: Double? = null,
+    val rpe: Double? = null,
+    val done: Boolean = false,
+)
+
+@Serializable
+data class WorkoutExercise(
+    val id: String = newId(),
+    val exerciseId: String,
+    val sets: List<WorkoutSet> = emptyList(),
+    val notes: String = "",
+    val restSeconds: Int? = null,
+    val supersetGroup: Int? = null,
+    val repRange: String = "",
+)
+
+@Serializable
+data class Workout(
+    val id: String = newId(),
+    val name: String,
+    val routineId: String? = null,
+    val startedAt: Long = System.currentTimeMillis(),
+    val endedAt: Long? = null,
+    val exercises: List<WorkoutExercise> = emptyList(),
+    val notes: String = "",
+    val rating: Int = 0,
+)
+
+@Serializable
+data class BodyEntry(
+    val id: String = newId(),
+    val date: Long = System.currentTimeMillis(),
+    val weightKg: Double? = null,
+    val bodyFat: Double? = null,
+    val waistCm: Double? = null,
+    val note: String = "",
+)
+
+@Serializable
+data class AppData(
+    val customExercises: List<Exercise> = emptyList(),
+    val exerciseNotes: Map<String, String> = emptyMap(),
+    val exerciseRest: Map<String, Int> = emptyMap(),
+    val favoriteExercises: Set<String> = emptySet(),
+    val routines: List<Routine> = emptyList(),
+    val folders: List<String> = emptyList(),
+    val workouts: List<Workout> = emptyList(),
+    val body: List<BodyEntry> = emptyList(),
+    val active: Workout? = null,
+)
+
+@Serializable
+enum class WeightUnit(val label: String) { KG("kg"), LB("lb") }
+
+@Serializable
+enum class OneRmFormula(val label: String) { EPLEY("Epley"), BRZYCKI("Brzycki"), LOMBARDI("Lombardi") }
+
+@Serializable
+enum class ThemeMode(val label: String) { AMOLED("AMOLED (preto puro)"), DARK("Escuro"), LIGHT("Claro") }
+
+@Serializable
+enum class Density(val label: String) { COMPACT("Compacto"), COMFORTABLE("Confortável"), SPACIOUS("Espaçoso") }
+
+@Serializable
+data class Settings(
+    val userName: String = "",
+    val themeMode: ThemeMode = ThemeMode.AMOLED,
+    val accent: Long = 0xFFB6FF3B,
+    val dynamicColor: Boolean = false,
+    val cornerRadius: Int = 20,
+    val density: Density = Density.COMFORTABLE,
+    val unit: WeightUnit = WeightUnit.KG,
+    val weightStep: Double = 2.5,
+    val defaultRest: Int = 90,
+    val autoStartRest: Boolean = true,
+    val vibrate: Boolean = true,
+    val keepScreenOn: Boolean = true,
+    val showRpe: Boolean = false,
+    val showPrevious: Boolean = true,
+    val prefillFromPrevious: Boolean = true,
+    val showPrNotifications: Boolean = true,
+    val confirmFinish: Boolean = true,
+    val countWarmupInVolume: Boolean = false,
+    val weekStartsMonday: Boolean = false,
+    val weeklyGoal: Int = 4,
+    val oneRmFormula: OneRmFormula = OneRmFormula.EPLEY,
+    val barWeight: Double = 20.0,
+    val plates: List<Double> = listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25),
+    val homeShowWeekChart: Boolean = true,
+    val homeShowMuscles: Boolean = true,
+    val homeShowRecent: Boolean = true,
+    val homeShowBody: Boolean = true,
+    val onboarded: Boolean = false,
+)
+
+const val LB_PER_KG = 2.20462262
