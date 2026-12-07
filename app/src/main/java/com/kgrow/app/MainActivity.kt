@@ -1,16 +1,23 @@
 package com.kgrow.app
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kgrow.app.data.ThemeMode
+import com.kgrow.app.rest.RestController
 import com.kgrow.app.ui.KGrowApp
 import com.kgrow.app.ui.theme.KGrowTheme
 
@@ -32,6 +39,13 @@ class MainActivity : ComponentActivity() {
                     else SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
                 )
             }
+            val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+            val wantsNotification = settings.restNotification && data.active != null
+            LaunchedEffect(wantsNotification) {
+                if (wantsNotification && Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
             val keepOn = settings.keepScreenOn && data.active != null
             LaunchedEffect(keepOn) {
                 if (keepOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -43,8 +57,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        RestController.inForeground = true
+    }
+
     override fun onStop() {
         super.onStop()
+        RestController.inForeground = false
         vm.flush()
     }
 }

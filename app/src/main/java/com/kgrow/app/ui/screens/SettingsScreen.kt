@@ -127,6 +127,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                     SettingRow(Icons.Outlined.Scale, "Unidade de peso", s.unit.label) { set { it.copy(unit = if (it.unit == WeightUnit.KG) WeightUnit.LB else WeightUnit.KG) } }
                     SettingRow(Icons.Outlined.Timer, "Descanso padrão", fmtSeconds(s.defaultRest)) { dialog = "rest" }
                     SwitchRow("Iniciar descanso ao concluir série", s.autoStartRest) { v -> set { it.copy(autoStartRest = v) } }
+                    SwitchRow("Notificação do descanso", s.restNotification) { v -> set { it.copy(restNotification = v) } }
                     SwitchRow("Vibrar", s.vibrate) { v -> set { it.copy(vibrate = v) } }
                     SwitchRow("Manter tela ligada durante o treino", s.keepScreenOn) { v -> set { it.copy(keepScreenOn = v) } }
                     SwitchRow("Mostrar coluna \"anterior\"", s.showPrevious) { v -> set { it.copy(showPrevious = v) } }

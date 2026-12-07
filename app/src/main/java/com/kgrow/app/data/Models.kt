@@ -186,6 +186,7 @@ data class Settings(
     val weightStep: Double = 2.5,
     val defaultRest: Int = 90,
     val autoStartRest: Boolean = true,
+    val restNotification: Boolean = true,
     val vibrate: Boolean = true,
     val keepScreenOn: Boolean = true,
     val showRpe: Boolean = false,

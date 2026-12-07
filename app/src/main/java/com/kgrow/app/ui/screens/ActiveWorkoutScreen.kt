@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.kgrow.app.AppViewModel
-import com.kgrow.app.RestTimer
+import com.kgrow.app.rest.RestTimer
 import com.kgrow.app.data.*
 import com.kgrow.app.ui.Routes
 import com.kgrow.app.ui.components.*

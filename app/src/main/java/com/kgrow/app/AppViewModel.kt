@@ -9,6 +9,8 @@ import android.os.VibratorManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kgrow.app.data.*
+import com.kgrow.app.rest.RestController
+import com.kgrow.app.rest.RestTimer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -18,17 +20,23 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-data class RestTimer(val exerciseName: String, val endsAt: Long, val total: Int)
-
 class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val repo = Repository(app)
     val data: StateFlow<AppData> = repo.data
     val settings: StateFlow<Settings> = repo.settings
 
-    private val _rest = MutableStateFlow<RestTimer?>(null)
-    val rest: StateFlow<RestTimer?> = _rest.asStateFlow()
-    private var restJob: Job? = null
+    val rest: StateFlow<RestTimer?> = RestController.state
+
+    init {
+        RestController.init(app)
+        viewModelScope.launch {
+            settings.collect {
+                RestController.vibrate = it.vibrate
+                RestController.notificationsEnabled = it.restNotification
+            }
+        }
+    }
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages
@@ -276,33 +284,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (s.autoStartRest) startRest(info?.name ?: "", restFor(ex.exerciseId, ex.restSeconds))
     }
 
-    fun startRest(name: String, seconds: Int) {
-        if (seconds <= 0) return
-        _rest.value = RestTimer(name, System.currentTimeMillis() + seconds * 1000L, seconds)
-        restJob?.cancel()
-        restJob = viewModelScope.launch {
-            while (true) {
-                val r = _rest.value ?: break
-                if (System.currentTimeMillis() >= r.endsAt) {
-                    _rest.value = null
-                    if (s.vibrate) vibratePattern()
-                    break
-                }
-                delay(250)
-            }
-        }
-    }
+    fun startRest(name: String, seconds: Int) = RestController.start(name, seconds)
 
-    fun adjustRest(deltaSec: Int) {
-        val r = _rest.value ?: return
-        val ends = r.endsAt + deltaSec * 1000L
-        if (ends <= System.currentTimeMillis()) skipRest() else _rest.value = r.copy(endsAt = ends, total = (r.total + deltaSec).coerceAtLeast(1))
-    }
+    fun adjustRest(deltaSec: Int) = RestController.adjust(deltaSec)
 
-    fun skipRest() {
-        restJob?.cancel()
-        _rest.value = null
-    }
+    fun skipRest() = RestController.skip()
 
     fun discardWorkout() {
         skipRest()
@@ -398,10 +384,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun vibrate(ms: Long) = runCatching {
         vibrator()?.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
-    }
-
-    private fun vibratePattern() = runCatching {
-        vibrator()?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 250, 120, 250, 120, 400), -1))
     }
 
     fun flush() = repo.flush()
