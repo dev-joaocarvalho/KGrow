@@ -1,7 +1,12 @@
 package com.kgrow.app.ui
 
 import androidx.compose.animation.*
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -91,29 +96,7 @@ fun KGrowApp(vm: AppViewModel) {
                 AnimatedVisibility(active != null && route != Routes.WORKOUT, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                     if (active != null) ActiveWorkoutBar(vm, onClick = { nav.navigate(Routes.WORKOUT) { launchSingleTop = true } }, padBottom = !showTabs)
                 }
-                if (showTabs) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        tonalElevation = 0.dp,
-                    ) {
-                        tabs.forEach { t ->
-                            val sel = route == t.route
-                            NavigationBarItem(
-                                selected = sel,
-                                onClick = { nav.navigateTab(t.route) },
-                                icon = { Icon(if (sel) t.selectedIcon else t.icon, t.label) },
-                                label = { Text(t.label, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.onPrimary,
-                                    indicatorColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                ),
-                            )
-                        }
-                    }
-                }
+                if (showTabs) FloatingNavBar(route) { nav.navigateTab(it) }
             }
         },
     ) { pad ->
@@ -150,6 +133,57 @@ fun KGrowApp(vm: AppViewModel) {
     }
 
     if (!settings.onboarded) OnboardingDialog(vm)
+}
+
+/** Barra de navegacao em capsula flutuante, contornada pela cor de destaque. */
+@Composable
+private fun FloatingNavBar(route: String?, onSelect: (String) -> Unit) {
+    val primary = MaterialTheme.colorScheme.primary
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 10.dp),
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, primary.copy(alpha = 0.55f)),
+            shadowElevation = 10.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().height(62.dp).padding(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tabs.forEach { t ->
+                    val sel = route == t.route
+                    val weight by animateFloatAsState(if (sel) 1.9f else 1f, spring(dampingRatio = 0.75f, stiffness = 500f), label = "w")
+                    val bg by animateColorAsState(if (sel) primary.copy(alpha = 0.16f) else Color.Transparent, label = "bg")
+                    val tint by animateColorAsState(if (sel) primary else MaterialTheme.colorScheme.onSurfaceVariant, label = "tint")
+                    Box(
+                        Modifier
+                            .weight(weight)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(bg)
+                            .clickable { onSelect(t.route) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(if (sel) t.selectedIcon else t.icon, t.label, tint = tint, modifier = Modifier.size(24.dp))
+                            AnimatedVisibility(sel, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
+                                Text(
+                                    t.label, color = tint, fontWeight = FontWeight.Bold, maxLines = 1,
+                                    style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 8.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
