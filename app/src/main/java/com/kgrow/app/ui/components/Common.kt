@@ -140,6 +140,23 @@ fun AppTopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable 
     )
 }
 
+/** Cabecalho compacto das abas principais. */
+@Composable
+fun TabHeader(title: String, actions: @Composable RowScope.() -> Unit = {}) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .padding(start = LocalSpacing.current.screen, end = 4.dp, top = 12.dp, bottom = 8.dp)
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+        actions()
+    }
+}
+
 /** Campo numerico compacto usado nas linhas de series. */
 @Composable
 fun NumberCell(

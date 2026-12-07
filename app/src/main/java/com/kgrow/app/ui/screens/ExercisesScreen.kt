@@ -42,10 +42,7 @@ fun ExercisesScreen(vm: AppViewModel, nav: NavHostController) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            LargeTopAppBar(
-                title = { Text("Exercícios", fontWeight = FontWeight.Black) },
-                colors = TopAppBarDefaults.largeTopAppBarColors(containerColor = MaterialTheme.colorScheme.background, scrolledContainerColor = MaterialTheme.colorScheme.background),
-            )
+            TabHeader("Exercícios")
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(

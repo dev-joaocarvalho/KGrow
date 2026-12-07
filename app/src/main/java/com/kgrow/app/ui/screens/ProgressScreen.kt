@@ -37,11 +37,7 @@ fun ProgressScreen(vm: AppViewModel, nav: NavHostController) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            LargeTopAppBar(
-                title = { Text("Progresso", fontWeight = FontWeight.Black) },
-                actions = { IconButton(onClick = { nav.navigate(Routes.BODY) }) { Icon(Icons.Outlined.MonitorWeight, "Corpo") } },
-                colors = TopAppBarDefaults.largeTopAppBarColors(containerColor = MaterialTheme.colorScheme.background, scrolledContainerColor = MaterialTheme.colorScheme.background),
-            )
+            TabHeader("Progresso") { IconButton(onClick = { nav.navigate(Routes.BODY) }) { Icon(Icons.Outlined.MonitorWeight, "Corpo") } }
         },
     ) { pad ->
         LazyColumn(

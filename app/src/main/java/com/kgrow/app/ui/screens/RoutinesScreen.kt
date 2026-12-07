@@ -49,13 +49,7 @@ fun RoutinesScreen(vm: AppViewModel, nav: NavHostController) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            LargeTopAppBar(
-                title = { Text("Treinos", fontWeight = FontWeight.Black) },
-                actions = {
-                    IconButton(onClick = { newFolder = true }) { Icon(Icons.Outlined.CreateNewFolder, "Nova pasta") }
-                },
-                colors = TopAppBarDefaults.largeTopAppBarColors(containerColor = MaterialTheme.colorScheme.background, scrolledContainerColor = MaterialTheme.colorScheme.background),
-            )
+            TabHeader("Treinos") { IconButton(onClick = { newFolder = true }) { Icon(Icons.Outlined.CreateNewFolder, "Nova pasta") } }
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
