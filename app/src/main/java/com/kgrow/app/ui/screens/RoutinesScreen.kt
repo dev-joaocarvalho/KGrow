@@ -72,6 +72,19 @@ fun RoutinesScreen(vm: AppViewModel, nav: NavHostController) {
                     QuickAction(Icons.Outlined.History, "Histórico", Modifier.weight(1f)) { nav.navigate(Routes.HISTORY) }
                 }
             }
+            item {
+                AppCard(onClick = { nav.navigate(Routes.PROGRAMS) }, color = MaterialTheme.colorScheme.primaryContainer) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconBadge(Icons.Outlined.AutoAwesome)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Programas prontos", style = MaterialTheme.typography.titleMedium)
+                            Text("Hipertrofia 3, 4 ou 5 dias · Shape em V", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
             groups.forEach { (folder, routines) ->
                 if (folder.isBlank() && routines.isEmpty()) return@forEach
                 item(key = "folder_$folder") {

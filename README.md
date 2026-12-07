@@ -4,6 +4,7 @@ App Android para montar treinos e acompanhar a evolução na academia. Tema AMOL
 
 ## Funcionalidades
 
+- **Programas prontos** de hipertrofia para 3, 4 e 5 dias e um programa de Shape em V, importados como rotinas
 - **Rotinas** com pastas, cores, séries, faixa de repetições, aquecimento, descanso por exercício e supersets
 - **Treino ao vivo**: cronômetro, coluna "anterior" com o último treino, preenchimento automático, tipos de série (aquecimento, drop, falha), RPE opcional, deslizar para excluir série
 - **Timer de descanso** automático com vibração, ±15s e pular, também na notificação e na tela bloqueada

@@ -42,6 +42,7 @@ object Routes {
     const val WORKOUT = "workout"
     const val HISTORY = "history"
     const val BODY = "body"
+    const val PROGRAMS = "programs"
     const val ROUTINE = "routine/{id}"
     const val WORKOUT_DETAIL = "workoutDetail/{id}"
     const val EXERCISE = "exercise/{id}"
@@ -134,6 +135,7 @@ fun KGrowApp(vm: AppViewModel) {
             composable(Routes.SETTINGS) { SettingsScreen(vm, nav) }
             composable(Routes.HISTORY) { HistoryScreen(vm, nav) }
             composable(Routes.BODY) { BodyScreen(vm, nav) }
+            composable(Routes.PROGRAMS) { ProgramsScreen(vm, nav) }
             composable(
                 Routes.WORKOUT,
                 enterTransition = { slideInVertically(tween(320)) { it } + fadeIn() },

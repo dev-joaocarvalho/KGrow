@@ -335,6 +335,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return r.exercises.zip(w.exercises).any { (a, b) -> a.sets.size != b.sets.size }
     }
 
+    /** Cria uma pasta com as rotinas do programa. */
+    fun importProgram(p: Program) {
+        var folder = p.name
+        var n = 2
+        while (folder in d.folders) folder = "${p.name} ($n)".also { n++ }
+        val base = d.routines.size
+        repo.updateData { a ->
+            a.copy(
+                folders = a.folders + folder,
+                routines = a.routines + p.days.mapIndexed { i, day ->
+                    Routine(name = day.name, folder = folder, notes = day.focus, exercises = day.exercises, colorIndex = (base + i) % 8)
+                },
+            )
+        }
+        _messages.tryEmit("${p.days.size} rotinas adicionadas na pasta \"$folder\"")
+    }
+
     // ---------- Historico ----------
 
     fun updateWorkout(w: Workout) = repo.updateData { a -> a.copy(workouts = a.workouts.map { if (it.id == w.id) w else it }) }

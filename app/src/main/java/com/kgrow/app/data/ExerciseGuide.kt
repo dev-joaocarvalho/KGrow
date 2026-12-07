@@ -490,6 +490,13 @@ object ExerciseGuide {
             "Tire os pés do chão, se conseguir.",
             "Gire o tronco de um lado para o outro levando as mãos ao lado do quadril.",
         ),
+        "stomach_vacuum" to g(
+            "Em pé, com as mãos no quadril, solte todo o ar dos pulmões.",
+            "Puxe o umbigo para dentro e para cima, como se quisesse encostá-lo na coluna.",
+            "Segure a contração respirando de forma curta pelo tempo definido.",
+            "Solte devagar e descanse antes da próxima série.",
+            tips = listOf("Faça de estômago vazio, de preferência pela manhã.", "Trabalha o transverso do abdômen, que ajuda a deixar a cintura mais firme."),
+        ),
         "ab_wheel" to g(
             "Ajoelhe e segure a roda com os braços estendidos à frente.",
             "Role para a frente estendendo o corpo, sem deixar a lombar cair.",
@@ -549,7 +556,7 @@ object ExerciseGuide {
 
     fun get(id: String): Guide? = guides[id]
 
-    private val withImages: Set<String> = guides.keys - "burpee"
+    private val withImages: Set<String> = guides.keys - setOf("burpee", "stomach_vacuum")
 
     fun hasImages(id: String): Boolean = id in withImages
 

@@ -107,6 +107,7 @@ object ExerciseLibrary {
         e("plank", "Prancha", ABS, BODYWEIGHT, type = DURATION),
         e("side_plank", "Prancha lateral", ABS, BODYWEIGHT, type = DURATION),
         e("russian_twist", "Giro russo", ABS, BODYWEIGHT, type = REPS_ONLY),
+        e("stomach_vacuum", "Vácuo abdominal", ABS, BODYWEIGHT, type = DURATION),
         e("ab_wheel", "Roda abdominal", ABS, Equipment.OTHER, type = REPS_ONLY),
         // Corpo todo / cardio
         e("clean", "Power clean", FULL_BODY, BARBELL, QUADS, TRAPS),
