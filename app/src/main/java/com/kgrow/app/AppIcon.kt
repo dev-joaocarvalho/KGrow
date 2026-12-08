@@ -41,7 +41,7 @@ object AppIcon {
         }.first
     }
 
-    private fun accentOf(context: Context, s: Settings): Long =
+    fun accentOf(context: Context, s: Settings): Long =
         if (s.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
             context.getColor(android.R.color.system_accent1_200).toLong() and 0xFFFFFFFFL
         else s.accent

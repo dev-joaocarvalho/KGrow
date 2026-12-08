@@ -94,7 +94,7 @@ fun KGrowApp(vm: AppViewModel) {
         val r = openRoute ?: return@LaunchedEffect
         if (backStack == null) return@LaunchedEffect
         vm.openRoute.value = null
-        if (route != r) nav.navigate(r) { launchSingleTop = true }
+        if (route != r) { if (tabs.any { it.route == r }) nav.navigateTab(r) else nav.navigate(r) { launchSingleTop = true } }
     }
 
     val showTabs = route in tabs.map { it.route }

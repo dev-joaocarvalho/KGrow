@@ -67,10 +67,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleOpen(intent: Intent?) {
-        if (intent?.getStringExtra(WaterReminder.EXTRA_OPEN) == WaterReminder.OPEN_WATER) {
-            vm.openRoute.value = Routes.WATER
-            intent.removeExtra(WaterReminder.EXTRA_OPEN)
+        val target = intent?.getStringExtra(WaterReminder.EXTRA_OPEN) ?: return
+        vm.openRoute.value = when (target) {
+            WaterReminder.OPEN_WATER -> Routes.WATER
+            "workout" -> if (vm.data.value.active != null) Routes.WORKOUT else Routes.ROUTINES
+            "routines" -> Routes.ROUTINES
+            "hypertrophy" -> Routes.HYPERTROPHY
+            else -> null
         }
+        intent.removeExtra(WaterReminder.EXTRA_OPEN)
     }
 
     override fun onStart() {

@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">KGrow</string>
+    <string name="widget_water_desc">Água do dia com meta e botões de copo</string>
+    <string name="widget_week_desc">Treinos da semana, sequência e último treino</string>
+    <string name="widget_volume_desc">Volume semanal por músculo para o shape em V</string>
 </resources>

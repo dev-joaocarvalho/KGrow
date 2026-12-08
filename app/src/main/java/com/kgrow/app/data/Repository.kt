@@ -12,6 +12,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import com.kgrow.app.widget.KGrowWidgets
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
@@ -38,6 +41,7 @@ class Repository private constructor(context: Context) {
             instance ?: synchronized(this) { instance ?: Repository(context.applicationContext).also { instance = it } }
     }
 
+    private val appContext = context.applicationContext
     private val dir = context.filesDir
     private val dataFile = File(dir, "kgrow-data.json")
     private val settingsFile = File(dir, "kgrow-settings.json")
@@ -58,6 +62,11 @@ class Repository private constructor(context: Context) {
     init {
         _data.drop(1).debounce(250).onEach { write(dataFile, json.encodeToString(AppData.serializer(), it)) }.launchIn(scope)
         _settings.drop(1).debounce(150).onEach { write(settingsFile, json.encodeToString(Settings.serializer(), it)) }.launchIn(scope)
+        // Widgets acompanham qualquer mudança de dados ou de tema.
+        merge(_data.drop(1).map { }, _settings.drop(1).map { })
+            .debounce(1200)
+            .onEach { runCatching { KGrowWidgets.refresh(appContext) } }
+            .launchIn(scope)
     }
 
     private fun initialData() = AppData(

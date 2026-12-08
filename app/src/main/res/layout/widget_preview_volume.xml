@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_preview_bg" android:orientation="vertical" android:padding="14dp">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="SHAPE EM V · 7 DIAS"
+        android:textColor="#FF9CA3AF" android:textSize="11sp" android:textStyle="bold" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginBottom="8dp"
+        android:text="7 de 11 músculos na faixa" android:textColor="#FFF5F6F8" android:textSize="14sp" android:textStyle="bold" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="22dp" android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:layout_width="70dp" android:layout_height="wrap_content" android:text="Costas"
+            android:textColor="#FFF5F6F8" android:textSize="12sp" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1"
+            android:background="@drawable/widget_preview_bar_track" android:orientation="horizontal">
+            <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="62" android:background="@drawable/widget_preview_bar" />
+            <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="38" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="22dp" android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:layout_width="70dp" android:layout_height="wrap_content" android:text="Ombros"
+            android:textColor="#FFF5F6F8" android:textSize="12sp" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1"
+            android:background="@drawable/widget_preview_bar_track" android:orientation="horizontal">
+            <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="48" android:background="@drawable/widget_preview_bar" />
+            <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="52" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="22dp" android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:layout_width="70dp" android:layout_height="wrap_content" android:text="Peito"
+            android:textColor="#FF9CA3AF" android:textSize="12sp" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1"
+            android:background="@drawable/widget_preview_bar_track" android:orientation="horizontal">
+            <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="55" android:background="@drawable/widget_preview_bar" />
+            <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="45" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="22dp" android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:layout_width="70dp" android:layout_height="wrap_content" android:text="Bíceps"
+            android:textColor="#FF9CA3AF" android:textSize="12sp" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1"
+            android:background="@drawable/widget_preview_bar_track" android:orientation="horizontal">
+            <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="40" android:background="@drawable/widget_preview_bar" />
+            <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="60" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
