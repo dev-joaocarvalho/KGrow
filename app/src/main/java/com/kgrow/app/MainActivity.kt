@@ -72,6 +72,7 @@ class MainActivity : ComponentActivity() {
             WaterReminder.OPEN_WATER -> Routes.WATER
             "workout" -> if (vm.data.value.active != null) Routes.WORKOUT else Routes.ROUTINES
             "routines" -> Routes.ROUTINES
+            "home" -> Routes.HOME
             "hypertrophy" -> Routes.HYPERTROPHY
             else -> null
         }

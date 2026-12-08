@@ -85,7 +85,8 @@ private fun WeekContent(data: AppData, s: Settings) {
     val streak = weekStreak(data.workouts, s)
     val last = data.workouts.maxByOrNull { it.startedAt }
     val active = data.active
-    val nextRoutine = data.routines.minByOrNull { it.lastUsedAt ?: 0L }
+    val all = com.kgrow.app.data.ExerciseLibrary.all + data.customExercises
+    val today0 = com.kgrow.app.data.DailyPlanner.plans(data.workouts, all, s).firstOrNull()
     val wide = size.width >= 220.dp
     val bg = WidgetArt.background(context.px(size.width), context.px(size.height), context.px(24.dp).toFloat(), pal.accent, pal.dark)
     val days = (0..6).map { i ->
@@ -100,7 +101,7 @@ private fun WeekContent(data: AppData, s: Settings) {
     val letters = (0..6).map { i ->
         when (start.plusDays(i.toLong()).dayOfWeek.value) { 1 -> "S"; 2 -> "T"; 3 -> "Q"; 4 -> "Q"; 5 -> "S"; 6 -> "S"; else -> "D" }
     }
-    val open = openApp(context, if (active != null) "workout" else "routines")
+    val open = openApp(context, if (active != null) "workout" else "home")
 
     Box(
         GlanceModifier.fillMaxSize().appWidgetBackground()
@@ -126,6 +127,7 @@ private fun WeekContent(data: AppData, s: Settings) {
                             "Em andamento: ${active.name} · desde ${java.time.Instant.ofEpochMilli(active.startedAt).atZone(java.time.ZoneId.systemDefault()).format(timeFmt)}",
                             pal.text, 12.sp, bold = true, maxLines = 2,
                         )
+                        today0 != null && !today0.restRecommended && size.height < 150.dp -> WText("Hoje: ${today0.title}", pal.text, 12.sp, bold = true, maxLines = 1)
                         last != null -> WText("Último: ${last.name} · ${relativeDay(last.startedAt.toLocalDate())}", pal.sub, 12.sp, maxLines = 1)
                         else -> WText("Nenhum treino ainda. Bora começar?", pal.sub, 12.sp)
                     }
@@ -134,7 +136,8 @@ private fun WeekContent(data: AppData, s: Settings) {
                         PillButton(
                             when {
                                 active != null -> "Continuar treino"
-                                nextRoutine != null -> "Treinar: ${nextRoutine.name}"
+                                today0 != null && !today0.restRecommended -> "Hoje: ${today0.title}"
+                                today0 != null -> "Hoje: descanso"
                                 else -> "Iniciar treino"
                             },
                             pal.accentColor, pal.onAccent, open, GlanceModifier.fillMaxWidth(),

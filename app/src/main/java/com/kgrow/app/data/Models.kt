@@ -220,11 +220,13 @@ data class Settings(
     val waterReminderStart: Int = 8,
     val waterReminderEnd: Int = 22,
     val homeShowWater: Boolean = true,
+    val homeShowRecovery: Boolean = true,
     val homeShowWeekChart: Boolean = true,
     val homeShowMuscles: Boolean = true,
     val homeShowRecent: Boolean = true,
     val homeShowBody: Boolean = true,
     val onboarded: Boolean = false,
+    val vProgramAdded: Boolean = false,
 )
 
 const val LB_PER_KG = 2.20462262

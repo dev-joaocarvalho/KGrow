@@ -142,6 +142,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                 AppCard(padding = 0.dp) {
                     SwitchRow("Fotos nos exercícios", s.showExerciseImages) { v -> set { it.copy(showExerciseImages = v) } }
                     SwitchRow("Gráfico de treinos por semana", s.homeShowWeekChart) { v -> set { it.copy(homeShowWeekChart = v) } }
+                    SwitchRow("Recuperação muscular", s.homeShowRecovery) { v -> set { it.copy(homeShowRecovery = v) } }
                     SwitchRow("Volume para hipertrofia", s.homeShowMuscles) { v -> set { it.copy(homeShowMuscles = v) } }
                     SwitchRow("Água", s.homeShowWater) { v -> set { it.copy(homeShowWater = v) } }
                     SwitchRow("Peso corporal", s.homeShowBody) { v -> set { it.copy(homeShowBody = v) } }
@@ -340,13 +341,19 @@ fun OnboardingDialog(vm: AppViewModel) {
         Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("Bem-vindo ao KGrow", style = MaterialTheme.typography.headlineSmall)
-                Text("Monte rotinas, registre cada série e acompanhe sua evolução. Tudo fica salvo no seu celular.",
+                Text("Já vem configurado para quem treina natural e busca o shape em V: todo dia o app monta o treino ideal com os músculos que estão recuperados, com séries, carga e descanso certos.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(name, { name = it }, label = { Text("Como podemos te chamar?") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text("Unidade", style = MaterialTheme.typography.titleSmall)
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     WeightUnit.entries.forEachIndexed { i, u ->
                         SegmentedButton(s.unit == u, { vm.updateSettings { it.copy(unit = u) } }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(u.label) }
+                    }
+                }
+                Text("Quantos dias por semana você treina?", style = MaterialTheme.typography.titleSmall)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf(3, 4, 5, 6).forEachIndexed { i, n ->
+                        SegmentedButton(s.weeklyGoal == n, { vm.updateSettings { it.copy(weeklyGoal = n) } }, SegmentedButtonDefaults.itemShape(i, 4)) { Text("$n") }
                     }
                 }
                 Text("Cor de destaque", style = MaterialTheme.typography.titleSmall)

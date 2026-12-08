@@ -37,8 +37,13 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
     val thisWeek = remember(workouts, weekStart) { workouts.filter { !it.startedAt.toLocalDate().isBefore(weekStart) } }
     val streak = remember(workouts, settings.weekStartsMonday) { weekStreak(workouts, settings) }
     val weekVolume = thisWeek.sumOf { it.volume(settings.countWarmupInVolume) }
-    val nextRoutine = remember(data.routines) {
-        data.routines.filter { it.exercises.isNotEmpty() }.minByOrNull { it.lastUsedAt ?: 0L }
+    val allExercises = remember(data.customExercises) { vm.allExercises(data) }
+    val recovery = remember(workouts, allExercises) {
+        val byId = allExercises.associateBy { it.id }
+        Recovery.compute(workouts, { byId[it] })
+    }
+    val plans = remember(workouts, allExercises, settings.weeklyGoal, settings.unit, settings.weightStep) {
+        DailyPlanner.plans(workouts, allExercises, settings)
     }
 
     Scaffold(
@@ -68,42 +73,27 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
             // Card principal
             item {
                 val active = data.active
-                AppCard(color = MaterialTheme.colorScheme.primaryContainer) {
-                    if (active != null) {
+                if (active != null) {
+                    AppCard(color = MaterialTheme.colorScheme.primaryContainer) {
                         Text("Treino em andamento", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         Text(active.name, style = MaterialTheme.typography.headlineSmall)
                         Spacer(Modifier.height(12.dp))
                         Button(onClick = { nav.navigate(Routes.WORKOUT) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                             Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Continuar treino")
                         }
-                    } else {
-                        if (nextRoutine != null) {
-                            Text("Sugestão para hoje", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                            Text(nextRoutine.name, style = MaterialTheme.typography.headlineSmall)
-                            Text(
-                                nextRoutine.exercises.mapNotNull { vm.exercise(it.exerciseId, data)?.name }.take(4).joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = { vm.startRoutine(nextRoutine); nav.navigate(Routes.WORKOUT) },
-                                    modifier = Modifier.weight(1f).height(52.dp),
-                                ) { Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Iniciar") }
-                                OutlinedButton(
-                                    onClick = { vm.startEmptyWorkout(); nav.navigate(Routes.WORKOUT) },
-                                    modifier = Modifier.weight(1f).height(52.dp),
-                                ) { Text("Treino livre") }
-                            }
-                        } else {
-                            Text("Pronto pra treinar?", style = MaterialTheme.typography.headlineSmall)
-                            Spacer(Modifier.height(12.dp))
-                            Button(onClick = { vm.startEmptyWorkout(); nav.navigate(Routes.WORKOUT) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                                Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Começar treino vazio")
-                            }
-                        }
                     }
+                } else {
+                    TodayPlanCard(
+                        plans, recovery, settings,
+                        onStart = { vm.startPlan(it); nav.navigate(Routes.WORKOUT) },
+                        onFree = { vm.startEmptyWorkout(); nav.navigate(Routes.WORKOUT) },
+                        onOpenExercise = { nav.navigate(Routes.exercise(it)) },
+                    )
                 }
+            }
+
+            if (settings.homeShowRecovery) item {
+                RecoveryCard(recovery) { nav.navigate(Routes.HYPERTROPHY) }
             }
 
             // Meta semanal

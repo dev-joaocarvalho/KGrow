@@ -32,6 +32,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         RestController.init(app)
+        addVProgramOnce()
         viewModelScope.launch {
             settings.collect {
                 RestController.vibrate = it.vibrate
@@ -139,6 +140,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- Treino ativo ----------
+
+    /** Quem já usava o app ganha as rotinas do shape em V uma vez, sem perder as próprias. */
+    private fun addVProgramOnce() {
+        if (s.vProgramAdded) return
+        repo.updateData { a ->
+            if (a.routines.any { it.folder == "Shape em V" }) a
+            else a.copy(
+                routines = a.routines + DailyPlanner.starterRoutines(),
+                folders = if ("Shape em V" in a.folders) a.folders else a.folders + "Shape em V",
+            )
+        }
+        repo.updateSettings { it.copy(vProgramAdded = true, smartRest = true, hypertrophyCoach = true) }
+    }
+
+    fun startPlan(plan: DailyPlan) {
+        if (d.active != null) return
+        repo.updateData { it.copy(active = DailyPlanner.toWorkout(plan)) }
+    }
 
     fun startEmptyWorkout() {
         if (d.active != null) return

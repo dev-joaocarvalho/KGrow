@@ -70,8 +70,8 @@ class Repository private constructor(context: Context) {
     }
 
     private fun initialData() = AppData(
-        routines = ExerciseLibrary.starterRoutines(),
-        folders = listOf("PPL"),
+        routines = DailyPlanner.starterRoutines(),
+        folders = listOf("Shape em V"),
     )
 
     private fun <T> load(file: File, parse: (String) -> T): T? = try {
