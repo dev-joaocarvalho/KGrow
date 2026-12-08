@@ -44,6 +44,7 @@ fun muscleColor(m: MuscleGroup): Color = when (m) {
     MuscleGroup.CALVES -> Color(0xFF4ADE80)
     MuscleGroup.ADDUCTORS -> Color(0xFF86EFAC)
     MuscleGroup.FULL_BODY -> Color(0xFFE5E5E5)
+    MuscleGroup.MOBILITY -> Color(0xFF7DD3FC)
     MuscleGroup.CARDIO -> Color(0xFFFF5C5C)
     MuscleGroup.OTHER -> Color(0xFF9CA3AF)
 }
@@ -69,6 +70,7 @@ fun ExerciseRow(
     Row(
         Modifier
             .fillMaxWidth()
+            .pressScale(0.98f)
             .clip(MaterialTheme.shapes.medium)
             .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
             .clickable(onClick = onClick)

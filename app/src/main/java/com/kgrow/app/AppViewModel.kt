@@ -11,6 +11,8 @@ import androidx.lifecycle.viewModelScope
 import com.kgrow.app.data.*
 import com.kgrow.app.rest.RestController
 import com.kgrow.app.rest.RestTimer
+import com.kgrow.app.water.WaterReminder
+import com.kgrow.app.ui.components.Celebration
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -22,7 +24,7 @@ import kotlinx.coroutines.launch
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
 
-    val repo = Repository(app)
+    val repo = Repository.get(app)
     val data: StateFlow<AppData> = repo.data
     val settings: StateFlow<Settings> = repo.settings
 
@@ -36,7 +38,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 RestController.notificationsEnabled = it.restNotification
             }
         }
+        viewModelScope.launch {
+            settings.collect { WaterReminder.schedule(app, it) }
+        }
     }
+
+    private val _celebrations = MutableSharedFlow<Celebration>(extraBufferCapacity = 2)
+    val celebrations: SharedFlow<Celebration> = _celebrations
+
+    /** Tela pedida por uma notificação. */
+    val openRoute = MutableStateFlow<String?>(null)
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages
@@ -73,7 +84,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         a.copy(exerciseRest = if (sec == null) a.exerciseRest - id else a.exerciseRest + (id to sec))
     }
 
-    fun restFor(exerciseId: String, override: Int?): Int = override ?: d.exerciseRest[exerciseId] ?: s.defaultRest
+    fun restFor(exerciseId: String, override: Int?): Int = override ?: d.exerciseRest[exerciseId]
+        ?: (if (s.smartRest) exercise(exerciseId)?.let { Hypertrophy.prescription(it)?.restSec } else null)
+        ?: s.defaultRest
+
+    /** Preenche as séries ainda não feitas com a carga e as repetições sugeridas. */
+    fun applySuggestion(exId: String, weightKg: Double?, reps: Int?) = updateExercise(exId) { ex ->
+        ex.copy(sets = ex.sets.map { set ->
+            if (set.done || set.type == SetType.WARMUP) set
+            else set.copy(weight = weightKg ?: set.weight, reps = reps ?: set.reps)
+        })
+    }
 
     // ---------- Rotinas ----------
 
@@ -271,7 +292,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (done != null && (done.weight ?: 0.0) > 0 && (done.reps ?: 0) > 0) {
                 val best = bestOneRmBefore(ex.exerciseId, d.workouts, Long.MAX_VALUE, s.oneRmFormula)
                 val cur = oneRepMax(done.weight ?: 0.0, done.reps ?: 0, s.oneRmFormula)
-                if (best > 0 && cur > best + 0.01) _messages.tryEmit("Novo recorde em ${info.name}! 1RM est. ${s.fmtWeight(cur)}")
+                if (best > 0 && cur > best + 0.01) {
+                    _messages.tryEmit("Novo recorde em ${info.name}! 1RM est. ${s.fmtWeight(cur)}")
+                    _celebrations.tryEmit(Celebration.SMALL)
+                }
             }
         }
 
@@ -326,6 +350,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             a.copy(active = null, workouts = a.workouts + cleaned, routines = routines)
         }
         if (s.healthConnectSync) sendToHealth(cleaned)
+        _celebrations.tryEmit(Celebration.BIG)
         return cleaned.id
     }
 
@@ -361,6 +386,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (s.healthConnectSync) viewModelScope.launch {
             runCatching { HealthSync.deleteWorkout(getApplication(), id) }
         }
+    }
+
+    // ---------- Agua ----------
+
+    fun addWater(ml: Int) {
+        if (ml <= 0) return
+        val before = d.waterOn(java.time.LocalDate.now())
+        repo.updateData { it.copy(water = it.water + WaterEntry(ml = ml)) }
+        val goal = s.waterGoalMl
+        if (before < goal && before + ml >= goal) {
+            toast("Meta de água batida!")
+            _celebrations.tryEmit(Celebration.WATER)
+        }
+    }
+
+    fun removeWater(id: String) = repo.updateData { a -> a.copy(water = a.water.filterNot { it.id == id }) }
+
+    fun undoWater() {
+        val today = java.time.LocalDate.now()
+        val last = d.water.lastOrNull { it.time.toLocalDate() == today } ?: return
+        removeWater(last.id)
+        toast("Removido ${fmtWater(last.ml)}")
     }
 
     // ---------- Health Connect ----------

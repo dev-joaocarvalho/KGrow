@@ -1,6 +1,10 @@
 package com.kgrow.app.ui.screens
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -297,6 +301,7 @@ private fun ActiveExerciseCard(
                     }
                     if (!permanentNote.isNullOrBlank()) NoteLine(permanentNote, pinned = true)
                     if (ex.notes.isNotBlank()) NoteLine(ex.notes, pinned = false)
+                    if (settings.hypertrophyCoach && info != null) CoachStrip(info, data.workouts, settings) { kg, reps -> vm.applySuggestion(ex.id, kg, reps) }
 
                     Spacer(Modifier.height(8.dp))
                     SetHeader(type, settings)
@@ -367,8 +372,19 @@ private fun SetRow(
     val dismiss = rememberSwipeToDismissBoxState(confirmValueChange = {
         if (it == SwipeToDismissBoxValue.EndToStart) { vm.removeSet(ex.id, set.id); true } else false
     })
-    val doneBg = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
-    val rowBg = if (set.done) doneBg else Color.Transparent
+    val rowBg by animateColorAsState(
+        if (set.done) MaterialTheme.colorScheme.primary.copy(alpha = 0.13f) else Color.Transparent, tween(320), label = "rowBg",
+    )
+    val checkBg by animateColorAsState(
+        if (set.done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, tween(220), label = "checkBg",
+    )
+    val checkScale = remember { Animatable(1f) }
+    LaunchedEffect(set.done) {
+        if (set.done) {
+            checkScale.snapTo(0.6f)
+            checkScale.animateTo(1f, spring(dampingRatio = 0.32f, stiffness = 500f))
+        }
+    }
 
     SwipeToDismissBox(
         state = dismiss,
@@ -479,8 +495,10 @@ private fun SetRow(
             }
             // check
             Box(
-                Modifier.padding(start = 4.dp).size(colCheck - 4.dp).clip(RoundedCornerShape(10.dp))
-                    .background(if (set.done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+                Modifier.padding(start = 4.dp).size(colCheck - 4.dp)
+                    .graphicsLayer { scaleX = checkScale.value; scaleY = checkScale.value }
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(checkBg)
                     .clickable { vm.toggleSetDone(ex.id, set.id) },
                 contentAlignment = Alignment.Center,
             ) {

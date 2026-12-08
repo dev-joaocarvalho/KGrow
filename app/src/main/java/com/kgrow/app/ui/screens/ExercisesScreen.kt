@@ -31,9 +31,12 @@ fun ExercisesScreen(vm: AppViewModel, nav: NavHostController) {
     var muscle by remember { mutableStateOf<MuscleGroup?>(null) }
     var equipment by remember { mutableStateOf<Equipment?>(null) }
     var onlyFav by remember { mutableStateOf(false) }
+    var byHypertrophy by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val all = remember(data.customExercises) { vm.allExercises(data) }
-    val filtered = remember(all, query, muscle, equipment, onlyFav, data.favoriteExercises) {
-        filterExercises(all, query, muscle, equipment, onlyFav, data.favoriteExercises)
+    val filtered = remember(all, query, muscle, equipment, onlyFav, data.favoriteExercises, byHypertrophy) {
+        val list = filterExercises(all, query, muscle, equipment, onlyFav, data.favoriteExercises)
+        if (!byHypertrophy) list
+        else list.sortedWith(compareByDescending<Exercise> { Hypertrophy.rating(it)?.score ?: 0 }.thenByDescending { Hypertrophy.rating(it)?.vShape == true })
     }
     val usage = remember(data.workouts) {
         data.workouts.flatMap { w -> w.exercises.map { it.exerciseId } }.groupingBy { it }.eachCount()
@@ -49,22 +52,45 @@ fun ExercisesScreen(vm: AppViewModel, nav: NavHostController) {
                 onClick = { nav.navigate(Routes.exerciseEdit("new")) },
                 icon = { Icon(Icons.Default.Add, null) }, text = { Text("Criar") },
                 containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.padding(bottom = LocalBottomInset.current),
             )
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             ExerciseFilters(query, { query = it }, muscle, { muscle = it }, equipment, { equipment = it }, onlyFav, { onlyFav = it })
-            Text(
-                "${filtered.size} exercícios",
-                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            )
-            LazyColumn(contentPadding = PaddingValues(start = 4.dp, end = 4.dp, bottom = 100.dp)) {
+            Row(Modifier.padding(start = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${filtered.size} exercícios",
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                FilterChip(
+                    byHypertrophy, { byHypertrophy = !byHypertrophy },
+                    label = { Text("Mais hipertrofia") },
+                    leadingIcon = { Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(16.dp)) },
+                )
+            }
+            LazyColumn(contentPadding = PaddingValues(start = 4.dp, end = 4.dp, bottom = 88.dp + LocalBottomInset.current)) {
+                if (query.isBlank()) item(key = "hyper_entry") {
+                    AppCard(onClick = { nav.navigate(Routes.HYPERTROPHY) }, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), padding = 14.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconBadge(Icons.Outlined.AutoAwesome)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Ranking de hipertrofia natural", style = MaterialTheme.typography.titleSmall)
+                                Text("Melhores exercícios, séries, cargas e descanso para o shape em V", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
                 items(filtered, key = { it.id }) { ex ->
                     val n = usage[ex.id] ?: 0
+                    val rating = if (byHypertrophy) Hypertrophy.rating(ex) else null
                     ExerciseRow(
                         ex,
-                        subtitle = "${ex.muscle.label} · ${ex.equipment.label}" + if (n > 0) " · $n ${if (n == 1) "treino" else "treinos"}" else "",
+                        subtitle = (rating?.let { "${"★".repeat(it.score)}${if (it.vShape) " · V" else ""} · " } ?: "") +
+                            "${ex.muscle.label} · ${ex.equipment.label}" + if (n > 0) " · $n ${if (n == 1) "treino" else "treinos"}" else "",
                         favorite = ex.id in data.favoriteExercises,
                         onClick = { nav.navigate(Routes.exercise(ex.id)) },
                         trailing = { Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
@@ -93,6 +119,7 @@ fun ExerciseDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
     }
     val stats = remember(data.workouts, settings.oneRmFormula) { exerciseStats(id, data.workouts, settings.oneRmFormula) }
     val guide = remember(id) { ExerciseGuide.get(id) }
+    val alternatives = remember(id, data.customExercises) { exerciseAlternatives(ex, vm.allExercises(data)) }
     val hasHowTo = guide != null || ExerciseGuide.hasImages(id)
     var tab by remember { mutableIntStateOf(if (hasHowTo && stats.sessions == 0) 3 else 0) }
     var metric by remember { mutableIntStateOf(0) }
@@ -144,35 +171,15 @@ fun ExerciseDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
             }
             when (tab) {
                 3 -> {
-                    if (ExerciseGuide.hasImages(id)) item { ExerciseAnimation(id) }
-                    if (guide != null) {
-                        item {
-                            AppCard {
-                                Text("Como executar", style = MaterialTheme.typography.titleMedium)
-                                Spacer(Modifier.height(10.dp))
-                                guide.steps.forEachIndexed { i, step ->
-                                    Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.Top) {
-                                        LetterBadge("${i + 1}", MaterialTheme.colorScheme.primary, 26.dp)
-                                        Spacer(Modifier.width(12.dp))
-                                        Text(step, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 3.dp))
-                                    }
-                                }
-                            }
-                        }
-                        if (guide.tips.isNotEmpty()) item {
-                            AppCard(color = MaterialTheme.colorScheme.primaryContainer) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Outlined.Lightbulb, null, tint = MaterialTheme.colorScheme.primary)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Dicas", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                                }
-                                Spacer(Modifier.height(6.dp))
-                                guide.tips.forEach { t -> Text("• $t", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 2.dp)) }
-                            }
-                        }
+                    if (settings.hypertrophyCoach) item(key = "coach") {
+                        HypertrophyCoachCard(ex, data.workouts, settings) { nav.navigate(Routes.HYPERTROPHY) }
                     }
+                    exerciseHowTo(ex, guide, alternatives) { nav.navigate(Routes.exercise(it)) }
                 }
                 0 -> {
+                    if (settings.hypertrophyCoach && !hasHowTo) item(key = "coach") {
+                        HypertrophyCoachCard(ex, data.workouts, settings) { nav.navigate(Routes.HYPERTROPHY) }
+                    }
                     if (stats.sessions == 0) item {
                         EmptyState(Icons.Outlined.Insights, "Sem dados ainda", "Faça este exercício em um treino para ver gráficos e recordes.")
                     } else {
@@ -257,7 +264,7 @@ fun ExerciseDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
                                 Icon(Icons.Outlined.Timer, null, tint = MaterialTheme.colorScheme.primary)
                                 Spacer(Modifier.width(10.dp))
                                 Text("Descanso padrão", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                                Text(fmtSeconds(data.exerciseRest[id] ?: settings.defaultRest), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(fmtSeconds(vm.restFor(id, null)), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
@@ -315,7 +322,7 @@ fun ExerciseDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
     }
 
     if (editNote) TextInputDialog("Nota fixa", data.exerciseNotes[id] ?: "", "Nota", onConfirm = { vm.setExerciseNote(id, it) }, onDismiss = { editNote = false })
-    if (restDialog) RestPickerDialog(data.exerciseRest[id] ?: settings.defaultRest, onPick = { vm.setExerciseRest(id, it) }, onDismiss = { restDialog = false })
+    if (restDialog) RestPickerDialog(vm.restFor(id, null), onPick = { vm.setExerciseRest(id, it) }, onDismiss = { restDialog = false })
     if (confirmDelete) ConfirmDialog("Excluir exercício?", "O histórico de treinos com ele continuará salvo, mas sem nome.", "Excluir",
         onConfirm = { vm.deleteCustomExercise(id); nav.popBackStack() }, onDismiss = { confirmDelete = false }, destructive = true)
 }

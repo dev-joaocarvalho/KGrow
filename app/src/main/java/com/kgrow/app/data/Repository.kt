@@ -28,7 +28,15 @@ data class Backup(
 
 /** Persistencia local em JSON, gravada de forma atomica. */
 @OptIn(FlowPreview::class)
-class Repository(context: Context) {
+class Repository private constructor(context: Context) {
+
+    companion object {
+        @Volatile private var instance: Repository? = null
+
+        /** Instância única, compartilhada entre a tela e os receivers de notificação. */
+        fun get(context: Context): Repository =
+            instance ?: synchronized(this) { instance ?: Repository(context.applicationContext).also { instance = it } }
+    }
 
     private val dir = context.filesDir
     private val dataFile = File(dir, "kgrow-data.json")
@@ -82,6 +90,11 @@ class Repository(context: Context) {
             runCatching { write(dataFile, json.encodeToString(AppData.serializer(), d)) }
             runCatching { write(settingsFile, json.encodeToString(Settings.serializer(), s)) }
         }
+    }
+
+    /** Grava na hora; usado fora da tela, quando o processo pode morrer logo em seguida. */
+    fun flushNow() {
+        runCatching { write(dataFile, json.encodeToString(AppData.serializer(), _data.value)) }
     }
 
     fun updateData(block: (AppData) -> AppData) = _data.update(block)

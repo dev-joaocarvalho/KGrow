@@ -1,6 +1,10 @@
 package com.kgrow.app.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -58,7 +62,7 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
     ) { pad ->
         LazyColumn(
             Modifier.padding(pad).fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = sp.screen, vertical = 8.dp),
+            contentPadding = PaddingValues(start = sp.screen, end = sp.screen, top = 8.dp, bottom = 8.dp + LocalBottomInset.current),
             verticalArrangement = Arrangement.spacedBy(sp.gap),
         ) {
             // Card principal
@@ -123,6 +127,37 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
                 }
             }
 
+            if (settings.homeShowWater) item {
+                val water = remember(data.water) { data.waterToday().sumOf { it.ml } }
+                val goal = settings.waterGoalMl.coerceAtLeast(250)
+                AppCard(onClick = { nav.navigate(Routes.WATER) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        WaterGlass(water / goal.toFloat(), Modifier.width(40.dp).height(54.dp), corner = 12.dp)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Água", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (water >= goal) "${fmtWater(water)} · meta batida" else "${fmtWater(water)} de ${fmtWater(goal)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (water >= goal) WaterBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        settings.waterCups.take(2).forEach { ml ->
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                if (ml >= 1000) "+${fmtWater(ml)}" else "+$ml",
+                                color = WaterBlue, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(WaterBlue.copy(alpha = 0.15f))
+                                    .clickable { vm.addWater(ml) }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
             if (settings.homeShowWeekChart) item {
                 val weeks = remember(workouts, weekStart) {
                     (7 downTo 0).map { i ->
@@ -139,17 +174,7 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
             }
 
             if (settings.homeShowMuscles) item {
-                val muscles = remember(workouts) {
-                    val since = System.currentTimeMillis() - 7L * 24 * 3600 * 1000
-                    muscleSets(workouts.filter { it.startedAt >= since }) { vm.exercise(it, data) }
-                        .entries.sortedByDescending { it.value }.take(8).map { it.key.label to it.value }
-                }
-                AppCard {
-                    Text("Séries por músculo · 7 dias", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(12.dp))
-                    if (muscles.isEmpty()) Text("Conclua um treino para ver a distribuição.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    else HorizontalBars(muscles) { fmtNum(it, 1) }
-                }
+                WeeklyVolumeCard(workouts, { vm.exercise(it, data) }) { nav.navigate(Routes.HYPERTROPHY) }
             }
 
             if (settings.homeShowBody) item {

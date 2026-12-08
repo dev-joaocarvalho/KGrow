@@ -1,6 +1,9 @@
 package com.kgrow.app.data
 
-data class Guide(val steps: List<String>, val tips: List<String> = emptyList())
+data class Guide(val steps: List<String>, val tips: List<String> = emptyList(), val mistakes: List<String> = emptyList())
+
+internal fun gd(vararg steps: String, tips: List<String> = emptyList(), mistakes: List<String> = emptyList()) =
+    Guide(steps.toList(), tips, mistakes)
 
 /** Passo a passo de execucao dos exercicios da biblioteca. */
 object ExerciseGuide {
@@ -554,9 +557,15 @@ object ExerciseGuide {
         ),
     )
 
-    fun get(id: String): Guide? = guides[id]
+    private val all: Map<String, Guide> by lazy {
+        guides.mapValues { (id, g) -> g.copy(mistakes = baseMistakes[id].orEmpty()) } +
+            upperGuides + armGuides + lowerGuides + coreGuides
+    }
 
-    private val withImages: Set<String> = guides.keys - setOf("burpee", "stomach_vacuum")
+    fun get(id: String): Guide? = all[id]
+
+    private val withoutImages = setOf("burpee", "stomach_vacuum", "kb_halo", "jumping_jacks", "air_bike")
+    private val withImages: Set<String> by lazy { all.keys - withoutImages }
 
     fun hasImages(id: String): Boolean = id in withImages
 

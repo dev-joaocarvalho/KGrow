@@ -42,7 +42,7 @@ fun ProgressScreen(vm: AppViewModel, nav: NavHostController) {
     ) { pad ->
         LazyColumn(
             Modifier.padding(pad).fillMaxSize(),
-            contentPadding = PaddingValues(start = sp.screen, end = sp.screen, bottom = 32.dp),
+            contentPadding = PaddingValues(start = sp.screen, end = sp.screen, bottom = 16.dp + LocalBottomInset.current),
             verticalArrangement = Arrangement.spacedBy(sp.gap),
         ) {
             if (workouts.isEmpty()) {

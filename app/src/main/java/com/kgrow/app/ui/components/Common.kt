@@ -45,11 +45,11 @@ fun AppCard(
     val border = if (LocalAmoled.current) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null
     val shape = MaterialTheme.shapes.large
     if (onClick != null) {
-        Surface(onClick = onClick, modifier = modifier, shape = shape, color = color, border = border) {
+        Surface(onClick = onClick, modifier = modifier.cascadeIn().pressScale(0.975f), shape = shape, color = color, border = border) {
             Column(Modifier.padding(padding), content = content)
         }
     } else {
-        Surface(modifier = modifier, shape = shape, color = color, border = border) {
+        Surface(modifier = modifier.cascadeIn(), shape = shape, color = color, border = border) {
             Column(Modifier.padding(padding), content = content)
         }
     }
@@ -83,11 +83,10 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, icon: 
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
         Spacer(Modifier.height(6.dp))
-        Text(
+        AnimatedText(
             value,
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
             color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
 }

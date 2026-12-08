@@ -3,7 +3,12 @@ package com.kgrow.app.ui.components
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -77,12 +82,15 @@ fun ExerciseAnimation(id: String, modifier: Modifier = Modifier) {
     val second = rememberAssetImage(ExerciseGuide.imagePath(id, 1))
     var frame by remember { mutableIntStateOf(0) }
     var playing by remember { mutableStateOf(true) }
-    LaunchedEffect(playing) {
-        while (playing) {
-            delay(1100)
-            frame = 1 - frame
-        }
+    val hold = 1300
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(playing, frame) {
+        if (!playing) return@LaunchedEffect
+        progress.snapTo(0f)
+        progress.animateTo(1f, tween(hold, easing = LinearEasing))
+        frame = 1 - frame
     }
+    val zoom by animateFloatAsState(if (frame == 0) 1f else 1.035f, tween(hold, easing = FastOutSlowInEasing), label = "zoom")
     val ratio = first?.let { it.width.toFloat() / it.height } ?: 1.4f
     Box(
         modifier
@@ -92,9 +100,22 @@ fun ExerciseAnimation(id: String, modifier: Modifier = Modifier) {
             .background(Color.White)
             .clickable { playing = !playing },
     ) {
-        Crossfade(frame, animationSpec = tween(350), label = "frame") { f ->
+        Crossfade(frame, animationSpec = tween(420), label = "frame") { f ->
             val img = if (f == 0) first else second
-            if (img != null) Image(img, "Execução do exercício", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            if (img != null) Image(
+                img, "Execução do exercício",
+                Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom },
+                contentScale = ContentScale.Fit,
+            )
+        }
+        // Indicador dos dois quadros, no estilo stories
+        Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(2) { i ->
+                Box(Modifier.weight(1f).height(3.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.15f))) {
+                    val fill = when { i < frame -> 1f; i == frame -> if (playing) progress.value else 1f; else -> 0f }
+                    Box(Modifier.fillMaxWidth(fill).fillMaxHeight().clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                }
+            }
         }
         Row(
             Modifier.align(Alignment.BottomStart).padding(10.dp)

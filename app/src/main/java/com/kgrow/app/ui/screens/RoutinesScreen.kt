@@ -56,12 +56,13 @@ fun RoutinesScreen(vm: AppViewModel, nav: NavHostController) {
                 onClick = { nav.navigate(Routes.routine("new")) },
                 icon = { Icon(Icons.Default.Add, null) }, text = { Text("Nova rotina") },
                 containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.padding(bottom = LocalBottomInset.current),
             )
         },
     ) { pad ->
         LazyColumn(
             Modifier.padding(pad).fillMaxSize(),
-            contentPadding = PaddingValues(start = sp.screen, end = sp.screen, bottom = 100.dp),
+            contentPadding = PaddingValues(start = sp.screen, end = sp.screen, bottom = 88.dp + LocalBottomInset.current),
             verticalArrangement = Arrangement.spacedBy(sp.gap),
         ) {
             item {

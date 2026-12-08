@@ -15,7 +15,7 @@ object ExerciseLibrary {
         type: ExerciseType = WEIGHT_REPS,
     ) = Exercise(id, name, muscle, secondary.toList(), equipment, type)
 
-    val all: List<Exercise> = listOf(
+    private val base: List<Exercise> = listOf(
         // Peito
         e("bench_press", "Supino reto", CHEST, BARBELL, TRICEPS, SHOULDERS),
         e("bench_press_db", "Supino reto com halteres", CHEST, DUMBBELL, TRICEPS, SHOULDERS),
@@ -120,6 +120,8 @@ object ExerciseLibrary {
         e("stairs", "Escada", CARDIO, MACHINE, type = DURATION),
         e("jump_rope", "Pular corda", CARDIO, Equipment.OTHER, type = DURATION),
     )
+
+    val all: List<Exercise> = base + extraExercises
 
     private val byId = all.associateBy { it.id }
     fun get(id: String): Exercise? = byId[id]

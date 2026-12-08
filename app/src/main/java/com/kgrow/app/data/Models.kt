@@ -21,6 +21,7 @@ enum class MuscleGroup(val label: String) {
     CALVES("Panturrilha"),
     ADDUCTORS("Adutores"),
     FULL_BODY("Corpo todo"),
+    MOBILITY("Mobilidade"),
     CARDIO("Cardio"),
     OTHER("Outro"),
 }
@@ -150,6 +151,13 @@ data class BodyEntry(
 )
 
 @Serializable
+data class WaterEntry(
+    val id: String = newId(),
+    val time: Long = System.currentTimeMillis(),
+    val ml: Int,
+)
+
+@Serializable
 data class AppData(
     val customExercises: List<Exercise> = emptyList(),
     val exerciseNotes: Map<String, String> = emptyMap(),
@@ -159,6 +167,7 @@ data class AppData(
     val folders: List<String> = emptyList(),
     val workouts: List<Workout> = emptyList(),
     val body: List<BodyEntry> = emptyList(),
+    val water: List<WaterEntry> = emptyList(),
     val active: Workout? = null,
 )
 
@@ -186,6 +195,8 @@ data class Settings(
     val weightStep: Double = 2.5,
     val defaultRest: Int = 90,
     val autoStartRest: Boolean = true,
+    val smartRest: Boolean = true,
+    val hypertrophyCoach: Boolean = true,
     val restNotification: Boolean = true,
     val vibrate: Boolean = true,
     val keepScreenOn: Boolean = true,
@@ -202,6 +213,13 @@ data class Settings(
     val plates: List<Double> = listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25),
     val showExerciseImages: Boolean = true,
     val healthConnectSync: Boolean = false,
+    val waterGoalMl: Int = 2500,
+    val waterCups: List<Int> = listOf(200, 300, 500),
+    val waterReminders: Boolean = false,
+    val waterReminderEveryMin: Int = 120,
+    val waterReminderStart: Int = 8,
+    val waterReminderEnd: Int = 22,
+    val homeShowWater: Boolean = true,
     val homeShowWeekChart: Boolean = true,
     val homeShowMuscles: Boolean = true,
     val homeShowRecent: Boolean = true,

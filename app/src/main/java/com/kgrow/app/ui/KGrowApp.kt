@@ -7,6 +7,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -21,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -35,7 +37,9 @@ import com.kgrow.app.AppViewModel
 import com.kgrow.app.data.durationMillis
 import com.kgrow.app.data.fmtDuration
 import com.kgrow.app.ui.screens.*
-import com.kgrow.app.ui.components.Pill
+import com.kgrow.app.ui.components.*
+import com.kgrow.app.ui.theme.LocalAmoled
+import androidx.compose.foundation.border
 import kotlinx.coroutines.delay
 
 object Routes {
@@ -48,6 +52,8 @@ object Routes {
     const val HISTORY = "history"
     const val BODY = "body"
     const val PROGRAMS = "programs"
+    const val WATER = "water"
+    const val HYPERTROPHY = "hypertrophy"
     const val ROUTINE = "routine/{id}"
     const val WORKOUT_DETAIL = "workoutDetail/{id}"
     const val EXERCISE = "exercise/{id}"
@@ -83,10 +89,19 @@ fun KGrowApp(vm: AppViewModel) {
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it, withDismissAction = true) } }
+    val openRoute by vm.openRoute.collectAsStateWithLifecycle()
+    LaunchedEffect(openRoute, backStack != null) {
+        val r = openRoute ?: return@LaunchedEffect
+        if (backStack == null) return@LaunchedEffect
+        vm.openRoute.value = null
+        if (route != r) nav.navigate(r) { launchSingleTop = true }
+    }
 
     val showTabs = route in tabs.map { it.route }
     val active = data.active
+    val backdrop = rememberBackdrop()
 
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0),
@@ -96,16 +111,20 @@ fun KGrowApp(vm: AppViewModel) {
                 AnimatedVisibility(active != null && route != Routes.WORKOUT, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                     if (active != null) ActiveWorkoutBar(vm, onClick = { nav.navigate(Routes.WORKOUT) { launchSingleTop = true } }, padBottom = !showTabs)
                 }
-                if (showTabs) FloatingNavBar(route) { nav.navigateTab(it) }
+                if (showTabs) FloatingNavBar(route, backdrop) { nav.navigateTab(it) }
             }
         },
     ) { pad ->
+        val bottom = pad.calculateBottomPadding()
+        // Nas abas o conteúdo corre por trás da barra flutuante, que o mostra desfocado.
+        CompositionLocalProvider(LocalBottomInset provides if (showTabs) bottom else 0.dp) {
         NavHost(
             navController = nav,
             startDestination = Routes.HOME,
             modifier = Modifier
-                .padding(bottom = pad.calculateBottomPadding())
-                .consumeWindowInsets(PaddingValues(bottom = pad.calculateBottomPadding())),
+                .then(if (showTabs) Modifier else Modifier.padding(bottom = bottom))
+                .consumeWindowInsets(PaddingValues(bottom = bottom))
+                .backdropSource(backdrop),
             enterTransition = { fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 12 } },
             exitTransition = { fadeOut(tween(180)) },
             popEnterTransition = { fadeIn(tween(220)) },
@@ -119,6 +138,8 @@ fun KGrowApp(vm: AppViewModel) {
             composable(Routes.HISTORY) { HistoryScreen(vm, nav) }
             composable(Routes.BODY) { BodyScreen(vm, nav) }
             composable(Routes.PROGRAMS) { ProgramsScreen(vm, nav) }
+            composable(Routes.WATER) { WaterScreen(vm, nav) }
+            composable(Routes.HYPERTROPHY) { HypertrophyScreen(vm, nav) }
             composable(
                 Routes.WORKOUT,
                 enterTransition = { slideInVertically(tween(320)) { it } + fadeIn() },
@@ -130,28 +151,36 @@ fun KGrowApp(vm: AppViewModel) {
             composable(Routes.EXERCISE) { ExerciseDetailScreen(vm, nav, it.arguments?.getString("id") ?: "") }
             composable(Routes.EXERCISE_EDIT) { ExerciseEditScreen(vm, nav, it.arguments?.getString("id") ?: "new") }
         }
+        }
+    }
+
+    CelebrationOverlay(vm.celebrations, MaterialTheme.colorScheme.primary)
     }
 
     if (!settings.onboarded) OnboardingDialog(vm)
 }
 
-/** Barra de navegacao em capsula flutuante, contornada pela cor de destaque. */
+/** Barra de navegacao em capsula flutuante de vidro fosco, contornada pela cor de destaque. */
 @Composable
-private fun FloatingNavBar(route: String?, onSelect: (String) -> Unit) {
+private fun FloatingNavBar(route: String?, backdrop: Backdrop, onSelect: (String) -> Unit) {
     val primary = MaterialTheme.colorScheme.primary
+    val amoled = LocalAmoled.current
+    val base = if (amoled) Color(0xFF16161A) else MaterialTheme.colorScheme.surfaceContainer
+    val glassTint = base.copy(alpha = if (supportsBlur) (if (amoled) 0.58f else 0.68f) else 0.96f)
     Box(
         Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 10.dp),
     ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, primary.copy(alpha = 0.55f)),
-            shadowElevation = 10.dp,
-            modifier = Modifier.fillMaxWidth(),
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(CircleShape)
+                .border(BorderStroke(1.dp, Brush.verticalGradient(listOf(primary.copy(alpha = 0.75f), primary.copy(alpha = 0.35f)))), CircleShape),
         ) {
+            Box(Modifier.matchParentSize().backdropBlur(backdrop, CircleShape))
+            Box(Modifier.matchParentSize().background(glassTint).background(glassSheen()).frostGrain())
             Row(
                 Modifier.fillMaxWidth().height(62.dp).padding(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -161,6 +190,13 @@ private fun FloatingNavBar(route: String?, onSelect: (String) -> Unit) {
                     val weight by animateFloatAsState(if (sel) 1.9f else 1f, spring(dampingRatio = 0.75f, stiffness = 500f), label = "w")
                     val bg by animateColorAsState(if (sel) primary.copy(alpha = 0.16f) else Color.Transparent, label = "bg")
                     val tint by animateColorAsState(if (sel) primary else MaterialTheme.colorScheme.onSurfaceVariant, label = "tint")
+                    val pop = remember { androidx.compose.animation.core.Animatable(1f) }
+                    LaunchedEffect(sel) {
+                        if (sel) {
+                            pop.snapTo(0.7f)
+                            pop.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 420f))
+                        }
+                    }
                     Box(
                         Modifier
                             .weight(weight)
@@ -171,7 +207,10 @@ private fun FloatingNavBar(route: String?, onSelect: (String) -> Unit) {
                         contentAlignment = Alignment.Center,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(if (sel) t.selectedIcon else t.icon, t.label, tint = tint, modifier = Modifier.size(24.dp))
+                            Icon(
+                                if (sel) t.selectedIcon else t.icon, t.label, tint = tint,
+                                modifier = Modifier.size(24.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value },
+                            )
                             AnimatedVisibility(sel, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
                                 Text(
                                     t.label, color = tint, fontWeight = FontWeight.Bold, maxLines = 1,

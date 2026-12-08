@@ -24,6 +24,7 @@ import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.kgrow.app.AppViewModel
+import com.kgrow.app.ui.Routes
 import com.kgrow.app.data.*
 import com.kgrow.app.ui.components.*
 import com.kgrow.app.ui.theme.AccentPresets
@@ -141,9 +142,19 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                 AppCard(padding = 0.dp) {
                     SwitchRow("Fotos nos exercícios", s.showExerciseImages) { v -> set { it.copy(showExerciseImages = v) } }
                     SwitchRow("Gráfico de treinos por semana", s.homeShowWeekChart) { v -> set { it.copy(homeShowWeekChart = v) } }
-                    SwitchRow("Séries por músculo", s.homeShowMuscles) { v -> set { it.copy(homeShowMuscles = v) } }
+                    SwitchRow("Volume para hipertrofia", s.homeShowMuscles) { v -> set { it.copy(homeShowMuscles = v) } }
+                    SwitchRow("Água", s.homeShowWater) { v -> set { it.copy(homeShowWater = v) } }
                     SwitchRow("Peso corporal", s.homeShowBody) { v -> set { it.copy(homeShowBody = v) } }
                     SwitchRow("Treinos recentes", s.homeShowRecent) { v -> set { it.copy(homeShowRecent = v) } }
+                }
+            }
+
+            item { SectionTitle("Hipertrofia natural") }
+            item {
+                AppCard(padding = 0.dp) {
+                    SwitchRow("Coach de hipertrofia (carga e séries sugeridas)", s.hypertrophyCoach) { v -> set { it.copy(hypertrophyCoach = v) } }
+                    SwitchRow("Descanso inteligente por exercício", s.smartRest) { v -> set { it.copy(smartRest = v) } }
+                    SettingRow(Icons.Outlined.AutoAwesome, "Ranking e princípios", "Abrir") { nav.navigate(Routes.HYPERTROPHY) }
                 }
             }
 
@@ -161,6 +172,16 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                     SwitchRow("Registrar RPE", s.showRpe) { v -> set { it.copy(showRpe = v) } }
                     SwitchRow("Avisar quando bater recorde", s.showPrNotifications) { v -> set { it.copy(showPrNotifications = v) } }
                     SwitchRow("Confirmar ao concluir treino", s.confirmFinish) { v -> set { it.copy(confirmFinish = v) } }
+                }
+            }
+
+            item { SectionTitle("Hidratação") }
+            item {
+                AppCard(padding = 0.dp) {
+                    SettingRow(
+                        Icons.Outlined.WaterDrop, "Água",
+                        "Meta de ${fmtWater(s.waterGoalMl)}" + if (s.waterReminders) " · lembretes a cada ${s.waterReminderEveryMin / 60}h${(s.waterReminderEveryMin % 60).takeIf { it > 0 } ?: ""}" else " · lembretes desligados",
+                    ) { nav.navigate(Routes.WATER) }
                 }
             }
 

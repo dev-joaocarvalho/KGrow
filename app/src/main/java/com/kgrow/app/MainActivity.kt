@@ -19,6 +19,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kgrow.app.data.ThemeMode
 import com.kgrow.app.rest.RestController
 import com.kgrow.app.ui.KGrowApp
+import com.kgrow.app.ui.Routes
+import com.kgrow.app.water.WaterReminder
+import android.content.Intent
 import com.kgrow.app.ui.theme.KGrowTheme
 
 class MainActivity : ComponentActivity() {
@@ -27,6 +30,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) handleOpen(intent)
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
             val data by vm.data.collectAsStateWithLifecycle()
@@ -57,6 +61,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleOpen(intent)
+    }
+
+    private fun handleOpen(intent: Intent?) {
+        if (intent?.getStringExtra(WaterReminder.EXTRA_OPEN) == WaterReminder.OPEN_WATER) {
+            vm.openRoute.value = Routes.WATER
+            intent.removeExtra(WaterReminder.EXTRA_OPEN)
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         RestController.inForeground = true
@@ -66,5 +82,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         RestController.inForeground = false
         vm.flush()
+        // Só troca o ícone ao sair do app: alguns launchers fecham a tarefa quando o atalho muda.
+        if (!isChangingConfigurations) AppIcon.apply(this, vm.settings.value)
     }
 }
