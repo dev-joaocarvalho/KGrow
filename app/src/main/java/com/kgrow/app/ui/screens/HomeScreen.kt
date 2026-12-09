@@ -123,6 +123,11 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
                 }
             }
 
+            item {
+                val macros = remember(settings, data.body) { Nutrition.targets(settings, data.body) }
+                NutritionCard(macros, settings.goal, Nutrition.missing(settings, data.body)) { nav.navigate(Routes.NUTRITION) }
+            }
+
             if (settings.homeShowWater) item {
                 val water = remember(data.water) { data.waterToday().sumOf { it.ml } }
                 val goal = settings.waterGoalMl.coerceAtLeast(250)

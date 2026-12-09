@@ -102,7 +102,7 @@ class ScreenshotTest {
         val vm = AppViewModel(app)
         val now = System.currentTimeMillis()
         vm.repo.updateData { demoData(now) }
-        vm.repo.updateSettings { it.copy(onboarded = true, userName = "") }
+        vm.repo.updateSettings { it.copy(onboarded = true, userName = "", sex = com.kgrow.app.data.Sex.MALE, birthYear = 2000, heightCm = 178, goal = com.kgrow.app.data.BodyGoal.BULK, activity = com.kgrow.app.data.ActivityLevel.LIGHT) }
 
         rule.mainClock.autoAdvance = false
         rule.setContent {
@@ -118,6 +118,7 @@ class ScreenshotTest {
         shoot(vm, Routes.ROUTINES, "06-treinos")
         shoot(vm, Routes.WATER, "07-agua")
         shoot(vm, Routes.GYM, "09-academia")
+        shoot(vm, Routes.NUTRITION, "11-nutricao")
 
         val plan = DailyPlanner.plans(vm.data.value.workouts, vm.allExercises(), vm.settings.value, body = vm.data.value.body).first()
         vm.startPlan(plan)

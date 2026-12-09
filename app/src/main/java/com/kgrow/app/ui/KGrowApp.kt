@@ -63,6 +63,7 @@ object Routes {
     const val WATER = "water"
     const val HYPERTROPHY = "hypertrophy"
     const val GYM = "gym"
+    const val NUTRITION = "nutrition"
     const val ROUTINE = "routine/{id}"
     const val WORKOUT_DETAIL = "workoutDetail/{id}"
     const val EXERCISE = "exercise/{id}"
@@ -195,6 +196,7 @@ fun KGrowApp(vm: AppViewModel) {
             composable(Routes.WATER) { WaterScreen(vm, nav) }
             composable(Routes.HYPERTROPHY) { HypertrophyScreen(vm, nav) }
             composable(Routes.GYM) { GymScreen(vm, nav) }
+            composable(Routes.NUTRITION) { NutritionScreen(vm, nav) }
             composable(
                 Routes.WORKOUT,
                 enterTransition = { slideInVertically(sheetSpring) { it } + fadeIn(tween(200)) },

@@ -94,6 +94,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                 AppCard(padding = 0.dp) {
                     SettingRow(Icons.Outlined.Person, "Seu nome", s.userName.ifBlank { "Toque para definir" }) { dialog = "name" }
                     SettingRow(Icons.Outlined.Flag, "Meta semanal", "${s.weeklyGoal} treinos por semana") { dialog = "goal" }
+                    SettingRow(Icons.Outlined.Restaurant, "Nutrição e objetivo", s.goal.label) { nav.navigate(Routes.NUTRITION) }
                 }
             }
 

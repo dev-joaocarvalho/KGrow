@@ -232,6 +232,14 @@ data class Settings(
     /** Aparelhos específicos que a academia não tem (ids de exercício). */
     val unavailableExercises: Set<String> = emptySet(),
     val gymConfigured: Boolean = false,
+    // Perfil para as metas de nutrição
+    val sex: Sex? = null,
+    val birthYear: Int? = null,
+    val heightCm: Int? = null,
+    /** Peso informado no perfil; o registro de peso corporal mais recente tem prioridade. */
+    val profileWeightKg: Double? = null,
+    val activity: ActivityLevel = ActivityLevel.LIGHT,
+    val goal: BodyGoal = BodyGoal.RECOMP,
 )
 
 const val LB_PER_KG = 2.20462262

@@ -39,6 +39,7 @@
   <tr>
     <td align="center"><img src="docs/screenshots/10-personal.png" width="200" alt="Personal"><br><sub><b>Semana planejada e troca inteligente</b></sub></td>
     <td align="center"><img src="docs/screenshots/09-academia.png" width="200" alt="Minha academia"><br><sub><b>Minha academia</b></sub></td>
+    <td align="center"><img src="docs/screenshots/11-nutricao.png" width="200" alt="Nutrição"><br><sub><b>Metas de nutrição</b></sub></td>
   </tr>
 </table>
 
@@ -49,6 +50,8 @@
 - **Minha academia:** você marca os equipamentos e aparelhos que existem na sua academia e o coach só monta treinos com eles. Quando falta algo, troca pelo melhor exercício do mesmo músculo e movimento.
 - **Troca inteligente no treino:** aparelho ocupado ou inexistente? Em um toque o app mostra as melhores alternativas, já com carga e repetições sugeridas.
 - **Próxima série guiada:** durante o treino, uma faixa mostra sempre o que fazer agora, com carga e faixa de repetições.
+- **Treino perfeito do dia:** o cartão principal mostra prontidão dos músculos, duração, séries e nota de estímulo, e escolhe sempre os exercícios com maior potencial de hipertrofia disponíveis.
+- **Metas de nutrição:** calorias, proteína, carboidrato, gordura, fibras e água calculadas por sexo, idade, altura, peso, atividade e objetivo (bulking, cutting, recomposição ou manutenção). Com 2 semanas de pesagens, o coach ajusta as calorias pelo seu ritmo real de peso.
 
 ### 🧠 Coach adaptativo
 A cada treino registrado o app recalcula o plano usando os seus próprios dados:

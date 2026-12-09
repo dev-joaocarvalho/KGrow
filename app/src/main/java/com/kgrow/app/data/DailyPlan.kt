@@ -284,12 +284,19 @@ object DailyPlanner {
             }
             // Repetir o exercício que a pessoa já faz facilita a progressão de carga,
             // a menos que ele esteja travado: aí entra uma variação para renovar o estímulo.
+            // Sem histórico, entra o exercício com maior potencial de hipertrofia do slot.
+            fun stimulus(c: String) = byId[c]?.let { e -> Hypertrophy.rating(e)?.let { it.score * 10 + (if (it.vShape && slot.muscle in Hypertrophy.vPriority) 3 else 0) - (if (it.avoidForV) 20 else 0) } } ?: 0
+            fun best(list: List<String>) = list.withIndex().maxByOrNull { (i, c) -> stimulus(c) * 100 - i }!!.value
             fun pick(list: List<String>) = list.minByOrNull { c -> used.indexOf(c).let { if (it < 0) Int.MAX_VALUE else it } }
-                ?.takeIf { it in used } ?: list.first()
+                ?.takeIf { it in used } ?: best(list)
             val usual = pick(options)
             val id = if (usual in adapt.stalledExercises) pick(options.filter { it !in adapt.stalledExercises }.ifEmpty { options }) else usual
             val swapped = id != usual
-            val ex = byId.getValue(id)
+            // Se o exercício de costume rende bem menos que o melhor disponível, o coach troca
+            val top = best(options.filter { it !in adapt.stalledExercises }.ifEmpty { options })
+            val upgrade = !swapped && !adapt.deload && stimulus(top) - stimulus(id) >= 20
+            val finalId = if (upgrade) top else id
+            val ex = byId.getValue(finalId)
             val p = Hypertrophy.prescription(ex) ?: return@forEach
             val target = Hypertrophy.weeklyTargets[slot.muscle]
             var sets = p.sets
@@ -303,6 +310,7 @@ object DailyPlanner {
                 adapt.deload -> "deload"
                 noEquipment -> "adaptado"
                 swapped -> "variação nova"
+                upgrade -> "mais estímulo"
                 sets > before -> "+${sets - before} série"
                 sets < before -> "−${before - sets} série"
                 else -> null
@@ -311,12 +319,13 @@ object DailyPlanner {
                 adapt.deload -> "Deload: $sets séries, mesma carga, pare com 3–4 repetições de reserva."
                 noEquipment -> "Adaptado à sua academia: melhor opção disponível para ${slot.muscle.label.lowercase()}."
                 swapped -> "Variação nova: o exercício anterior travou há 3 treinos."
+                upgrade -> "Trocado por uma opção com mais potencial de hipertrofia para ${slot.muscle.label.lowercase()}."
                 sets > before -> "Coach: +${sets - before} série para destravar ${slot.muscle.label.lowercase()}."
                 sets < before -> "Coach: menos volume para ${slot.muscle.label.lowercase()} recuperar e voltar a evoluir."
                 else -> ""
             }
-            chosen += id
-            val compound = ExerciseMeta.get(id)?.compound ?: ex.secondary.isNotEmpty()
+            chosen += finalId
+            val compound = ExerciseMeta.get(finalId)?.compound ?: ex.secondary.isNotEmpty()
             val warmups = when {
                 out.isEmpty() && compound -> 2
                 out.size == 1 && compound && slot.muscle != out.first().exercise.muscle -> 1
