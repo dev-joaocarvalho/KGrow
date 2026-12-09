@@ -42,8 +42,11 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
         val byId = allExercises.associateBy { it.id }
         Recovery.compute(workouts, { byId[it] })
     }
-    val plans = remember(workouts, data.body, allExercises, settings.weeklyGoal, settings.unit, settings.weightStep) {
+    val plans = remember(workouts, data.body, allExercises, settings.weeklyGoal, settings.unit, settings.weightStep, settings.gymEquipment, settings.unavailableExercises) {
         DailyPlanner.plans(workouts, allExercises, settings, body = data.body)
+    }
+    val week = remember(workouts, data.body, allExercises, settings.weeklyGoal, settings.weekStartsMonday, settings.gymEquipment, settings.unavailableExercises) {
+        WeekPlanner.plan(workouts, allExercises, settings, data.body)
     }
 
     Scaffold(
@@ -91,6 +94,9 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
                     )
                 }
             }
+
+            if (!settings.gymConfigured) item { GymSetupCard { nav.navigate(Routes.GYM) } }
+            if (data.active == null) item { WeekPlanCard(week) }
 
             if (settings.homeShowRecovery) item {
                 RecoveryCard(recovery) { nav.navigate(Routes.HYPERTROPHY) }

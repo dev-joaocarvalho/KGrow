@@ -162,6 +162,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
             item { SectionTitle("Treino") }
             item {
                 AppCard(padding = 0.dp) {
+                    SettingRow(Icons.Outlined.Store, "Minha academia", "${s.gymEquipment.size} equipamentos") { nav.navigate(Routes.GYM) }
                     SettingRow(Icons.Outlined.Scale, "Unidade de peso", s.unit.label) { set { it.copy(unit = if (it.unit == WeightUnit.KG) WeightUnit.LB else WeightUnit.KG) } }
                     SettingRow(Icons.Outlined.Timer, "Descanso padrão", fmtSeconds(s.defaultRest)) { dialog = "rest" }
                     SwitchRow("Iniciar descanso ao concluir série", s.autoStartRest) { v -> set { it.copy(autoStartRest = v) } }

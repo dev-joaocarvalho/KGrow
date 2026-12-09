@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
+import kotlinx.coroutines.launch
 import com.kgrow.app.AppViewModel
 import com.kgrow.app.rest.RestTimer
 import com.kgrow.app.data.*
@@ -60,6 +61,9 @@ fun ActiveWorkoutScreen(vm: AppViewModel, nav: NavHostController) {
     var restDialogFor by remember { mutableStateOf<WorkoutExercise?>(null) }
     var notesFor by remember { mutableStateOf<WorkoutExercise?>(null) }
     var showPlates by remember { mutableStateOf<Double?>(null) }
+    var smartSwapFor by remember { mutableStateOf<WorkoutExercise?>(null) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = rememberCoroutineScope()
 
     if (w == null) {
         LaunchedEffect(Unit) { nav.popBackStack() }
@@ -105,8 +109,14 @@ fun ActiveWorkoutScreen(vm: AppViewModel, nav: NavHostController) {
             AnimatedVisibility(rest != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 rest?.let { RestCard(it, now, vm) }
             }
+            val nextUp = remember(w.exercises, data.workouts) { nextSetOf(w, vm, settings) }
+            NextUpBanner(if (rest == null) nextUp?.first else null, nextUp?.second) {
+                val i = nextUp?.third ?: return@NextUpBanner
+                scope.launch { listState.animateScrollToItem(1 + i) }
+            }
             LazyColumn(
                 Modifier.fillMaxSize().imePadding(),
+                state = listState,
                 contentPadding = PaddingValues(horizontal = sp.screen, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(sp.gap),
             ) {
@@ -127,7 +137,7 @@ fun ActiveWorkoutScreen(vm: AppViewModel, nav: NavHostController) {
                         vm = vm, ex = ex, data = data, settings = settings,
                         isLast = idx == w.exercises.lastIndex, isFirst = idx == 0, linkedNext = linkedNext,
                         onOpen = { nav.navigate(Routes.exercise(ex.exerciseId)) },
-                        onReplace = { replaceTarget = ex.id },
+                        onReplace = { smartSwapFor = ex },
                         onRest = { restDialogFor = ex },
                         onNotes = { notesFor = ex },
                         onPlates = { kg -> showPlates = kg },
@@ -196,6 +206,17 @@ fun ActiveWorkoutScreen(vm: AppViewModel, nav: NavHostController) {
         )
     }
     showPlates?.let { kg -> PlateCalculatorDialog(settings, kg) { showPlates = null } }
+    smartSwapFor?.let { ex ->
+        val name = vm.exercise(ex.exerciseId, data)?.name ?: "exercício"
+        val options = remember(ex.exerciseId, settings.gymEquipment, settings.unavailableExercises) { vm.substitutesFor(ex.exerciseId) }
+        SmartSwapDialog(
+            exerciseName = name,
+            suggestions = options,
+            onPick = { id, noEquipment -> vm.smartReplace(ex.id, id, noEquipment); smartSwapFor = null },
+            onBrowse = { replaceTarget = ex.id; smartSwapFor = null },
+            onDismiss = { smartSwapFor = null },
+        )
+    }
     if (showFinish) FinishDialog(vm, w, settings, onDismiss = { showFinish = false }) { updateRoutine ->
         showFinish = false
         val id = vm.finishWorkout(updateRoutine)
@@ -624,4 +645,23 @@ fun PlateVisual(plates: List<Double>) {
         }
         Box(Modifier.weight(1f).height(10.dp).background(MaterialTheme.colorScheme.outline))
     }
+}
+
+/** Próxima série pendente: texto principal, detalhe (carga e reps) e posição do exercício na lista. */
+private fun nextSetOf(w: Workout, vm: AppViewModel, s: Settings): Triple<String, String, Int>? {
+    w.exercises.forEachIndexed { i, ex ->
+        val work = ex.sets.filter { it.type != SetType.WARMUP }
+        val idx = ex.sets.indexOfFirst { !it.done }
+        if (idx < 0) return@forEachIndexed
+        val set = ex.sets[idx]
+        val name = vm.exercise(ex.exerciseId)?.name ?: return@forEachIndexed
+        val label = if (set.type == SetType.WARMUP) "aquecimento" else "série ${work.indexOf(set) + 1} de ${work.size}"
+        val load = buildString {
+            if ((set.weight ?: 0.0) > 0) append(s.fmtWeight(set.weight ?: 0.0))
+            if (set.reps != null) { if (isNotEmpty()) append(" × "); append("${set.reps} reps") }
+            if (ex.repRange.isNotBlank()) { if (isNotEmpty()) append(" · "); append("faixa ${ex.repRange}") }
+        }
+        return Triple("Próximo: $name · $label", load, i)
+    }
+    return null
 }

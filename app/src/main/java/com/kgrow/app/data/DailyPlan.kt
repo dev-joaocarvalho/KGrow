@@ -176,6 +176,10 @@ object DailyPlanner {
         )
     }
 
+    /** Exercícios do mesmo padrão de movimento (ex.: todas as puxadas verticais), usados nas trocas. */
+    fun family(id: String): List<String> =
+        DayTemplate.entries.flatMap { slots(it) }.filter { id in it.candidates }.flatMap { it.candidates }.distinct()
+
     /** Peso de cada músculo na escolha do dia: dorsal e ombros contam mais para o V. */
     private fun weight(m: MuscleGroup) = when (m) {
         MuscleGroup.BACK, MuscleGroup.SHOULDERS -> 1.4
@@ -194,10 +198,12 @@ object DailyPlanner {
         settings: Settings,
         now: Long = System.currentTimeMillis(),
         body: List<BodyEntry> = emptyList(),
+        /** Análise do coach já pronta (a semana planejada reaproveita a dos dados reais). */
+        adaptation: Adaptation? = null,
     ): List<DailyPlan> {
         val byId = all.associateBy { it.id }
         val resolve: (String) -> Exercise? = { byId[it] }
-        val adapt = Adaptive.analyze(workouts, byId, body, now)
+        val adapt = adaptation ?: Adaptive.analyze(workouts, byId, body, now)
         val recovery = Recovery.compute(workouts, resolve, now)
         val since = now - 7L * 24 * 3600 * 1000
         val weekSets = muscleSets(workouts.filter { it.startedAt >= since }, resolve)
@@ -266,8 +272,16 @@ object DailyPlanner {
         slots(t).forEach { slot ->
             val r = rec[slot.muscle]?.percent ?: 1f
             if (r < 0.5f && !slot.core) return@forEach
-            val options = slot.candidates.filter { it in byId && it !in chosen }
-            if (options.isEmpty()) return@forEach
+            var options = slot.candidates.filter { it in byId && it !in chosen && settings.canDo(byId.getValue(it)) }
+            var noEquipment = false
+            if (options.isEmpty()) {
+                // A academia não tem nenhum aparelho previsto: usa o melhor substituto do mesmo movimento
+                val ref = slot.candidates.firstNotNullOfOrNull { byId[it] } ?: return@forEach
+                val sub = Substitutes.suggest(ref, byId.values.toList(), settings, workouts, exclude = chosen, count = 1).firstOrNull()
+                    ?: return@forEach
+                options = listOf(sub.exercise.id)
+                noEquipment = true
+            }
             // Repetir o exercício que a pessoa já faz facilita a progressão de carga,
             // a menos que ele esteja travado: aí entra uma variação para renovar o estímulo.
             fun pick(list: List<String>) = list.minByOrNull { c -> used.indexOf(c).let { if (it < 0) Int.MAX_VALUE else it } }
@@ -287,6 +301,7 @@ object DailyPlanner {
             seenMuscles += slot.muscle
             val tag = when {
                 adapt.deload -> "deload"
+                noEquipment -> "adaptado"
                 swapped -> "variação nova"
                 sets > before -> "+${sets - before} série"
                 sets < before -> "−${before - sets} série"
@@ -294,6 +309,7 @@ object DailyPlanner {
             }
             val note = when {
                 adapt.deload -> "Deload: $sets séries, mesma carga, pare com 3–4 repetições de reserva."
+                noEquipment -> "Adaptado à sua academia: melhor opção disponível para ${slot.muscle.label.lowercase()}."
                 swapped -> "Variação nova: o exercício anterior travou há 3 treinos."
                 sets > before -> "Coach: +${sets - before} série para destravar ${slot.muscle.label.lowercase()}."
                 sets < before -> "Coach: menos volume para ${slot.muscle.label.lowercase()} recuperar e voltar a evoluir."

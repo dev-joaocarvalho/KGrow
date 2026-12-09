@@ -227,6 +227,11 @@ data class Settings(
     val homeShowBody: Boolean = true,
     val onboarded: Boolean = false,
     val vProgramAdded: Boolean = false,
+    /** Equipamentos que existem na academia da pessoa. */
+    val gymEquipment: Set<Equipment> = Equipment.entries.toSet(),
+    /** Aparelhos específicos que a academia não tem (ids de exercício). */
+    val unavailableExercises: Set<String> = emptySet(),
+    val gymConfigured: Boolean = false,
 )
 
 const val LB_PER_KG = 2.20462262

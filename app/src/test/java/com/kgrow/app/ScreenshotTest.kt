@@ -19,6 +19,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
@@ -114,9 +117,42 @@ class ScreenshotTest {
         shoot(vm, Routes.exercise("lat_pulldown"), "05-exercicio")
         shoot(vm, Routes.ROUTINES, "06-treinos")
         shoot(vm, Routes.WATER, "07-agua")
+        shoot(vm, Routes.GYM, "09-academia")
 
         val plan = DailyPlanner.plans(vm.data.value.workouts, vm.allExercises(), vm.settings.value, body = vm.data.value.body).first()
         vm.startPlan(plan)
         shoot(vm, Routes.WORKOUT, "08-treino-ao-vivo", 3000)
+    }
+
+    /** Cartões do personal: semana planejada e troca inteligente de exercício. */
+    @Test
+    fun trainer() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = AppViewModel(app)
+        val now = System.currentTimeMillis()
+        vm.repo.updateData { demoData(now) }
+        vm.repo.updateSettings { it.copy(onboarded = true, unavailableExercises = setOf("hack_squat")) }
+        val all = vm.allExercises()
+        val week = WeekPlanner.plan(vm.data.value.workouts, all, vm.settings.value, vm.data.value.body, now)
+        val lateral = all.first { it.id == "lateral_raise_cable" }
+        val subs = Substitutes.suggest(lateral, all, vm.settings.value, vm.data.value.workouts)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            val settings by vm.settings.collectAsStateWithLifecycle()
+            KGrowTheme(settings) {
+                androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
+                    androidx.compose.foundation.layout.Column(
+                        androidx.compose.ui.Modifier.fillMaxSize().padding(16.dp),
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                    ) {
+                        com.kgrow.app.ui.components.WeekPlanCard(week)
+                        com.kgrow.app.ui.components.GymSetupCard {}
+                    }
+                    com.kgrow.app.ui.components.SmartSwapDialog("Elevação lateral na polia", subs, { _, _ -> }, {}, {})
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(2500)
+        rule.onRoot().captureRoboImage(File(out, "10-personal.png").path)
     }
 }

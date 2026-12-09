@@ -36,9 +36,19 @@
     <td align="center"><img src="docs/screenshots/06-treinos.png" width="200" alt="Rotinas"><br><sub><b>Rotinas e programas</b></sub></td>
     <td align="center"><img src="docs/screenshots/07-agua.png" width="200" alt="Hidratação"><br><sub><b>Hidratação</b></sub></td>
   </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/10-personal.png" width="200" alt="Personal"><br><sub><b>Semana planejada e troca inteligente</b></sub></td>
+    <td align="center"><img src="docs/screenshots/09-academia.png" width="200" alt="Minha academia"><br><sub><b>Minha academia</b></sub></td>
+  </tr>
 </table>
 
 ## ✨ Destaques
+
+### 🏋️ Personal no bolso
+- **Semana planejada:** o coach distribui os treinos da meta semanal pelos próximos 7 dias, alterna o foco e coloca o descanso onde a recuperação precisa, explicando o motivo de cada dia.
+- **Minha academia:** você marca os equipamentos e aparelhos que existem na sua academia e o coach só monta treinos com eles. Quando falta algo, troca pelo melhor exercício do mesmo músculo e movimento.
+- **Troca inteligente no treino:** aparelho ocupado ou inexistente? Em um toque o app mostra as melhores alternativas, já com carga e repetições sugeridas.
+- **Próxima série guiada:** durante o treino, uma faixa mostra sempre o que fazer agora, com carga e faixa de repetições.
 
 ### 🧠 Coach adaptativo
 A cada treino registrado o app recalcula o plano usando os seus próprios dados:

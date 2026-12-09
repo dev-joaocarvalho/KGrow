@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -245,6 +246,48 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun removeExercise(exId: String) = updateActive { w -> w.copy(exercises = w.exercises.filterNot { it.id == exId }) }
 
     fun replaceExercise(exId: String, newExerciseId: String) = updateExercise(exId) { it.copy(exerciseId = newExerciseId) }
+
+    /** Alternativas para um exercício do treino, já filtradas pelo que a academia tem. */
+    fun substitutesFor(exerciseId: String): List<Substitute> {
+        val ex = exercise(exerciseId) ?: return emptyList()
+        val inWorkout = d.active?.exercises?.map { it.exerciseId }?.toSet().orEmpty()
+        return Substitutes.suggest(ex, allExercises(), s, d.workouts, exclude = inWorkout)
+    }
+
+    /**
+     * Troca o exercício mantendo as séries, mas com carga e repetições do novo exercício.
+     * Com [noEquipment], a academia passa a não ter esse aparelho e o coach não o sugere mais.
+     */
+    fun smartReplace(exId: String, newExerciseId: String, noEquipment: Boolean) {
+        val w = d.active ?: return
+        val old = w.exercises.firstOrNull { it.id == exId } ?: return
+        val newEx = exercise(newExerciseId) ?: return
+        if (noEquipment) repo.updateSettings { it.copy(unavailableExercises = it.unavailableExercises + old.exerciseId) }
+        val p = Hypertrophy.prescription(newEx)
+        val sug = Hypertrophy.nextLoad(newEx, d.workouts, s)
+        updateExercise(exId) { e ->
+            e.copy(
+                exerciseId = newExerciseId,
+                restSeconds = p?.restSec ?: e.restSeconds,
+                repRange = p?.let { "${it.repsLow}-${it.repsHigh}" } ?: e.repRange,
+                sets = e.sets.map { set ->
+                    if (set.done) set
+                    else if (set.type == SetType.WARMUP) set.copy(weight = sug?.weightKg?.let { kg -> (kg * 0.6 / 2.5).roundToInt() * 2.5 }, reps = set.reps)
+                    else set.copy(weight = sug?.weightKg, reps = sug?.targetReps)
+                },
+            )
+        }
+        val name = newEx.name
+        toast(if (noEquipment) "Trocado por $name. O coach não vai mais sugerir o aparelho anterior." else "Trocado por $name")
+    }
+
+    fun setEquipment(eq: Equipment, available: Boolean) = repo.updateSettings {
+        it.copy(gymEquipment = if (available) it.gymEquipment + eq else it.gymEquipment - eq, gymConfigured = true)
+    }
+
+    fun setExerciseAvailable(exerciseId: String, available: Boolean) = repo.updateSettings {
+        it.copy(unavailableExercises = if (available) it.unavailableExercises - exerciseId else it.unavailableExercises + exerciseId)
+    }
 
     fun moveExercise(exId: String, delta: Int) = updateActive { w ->
         val list = w.exercises.toMutableList()
