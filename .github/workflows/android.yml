@@ -3,9 +3,9 @@ name: Build APK
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'LICENSE']
+    paths-ignore: ['**.md', 'LICENSE', 'docs/**', 'app/src/test/**']
   pull_request:
-    paths-ignore: ['**.md', 'LICENSE']
+    paths-ignore: ['**.md', 'LICENSE', 'docs/**', 'app/src/test/**']
   workflow_dispatch:
 
 concurrency:

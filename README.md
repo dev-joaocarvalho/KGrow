@@ -1,36 +1,141 @@
-# KGrow
+<p align="center">
+  <img src="docs/banner.svg" alt="KGrow: treino de hipertrofia natural com foco em shape em V" width="100%">
+</p>
 
-App Android para montar treinos e acompanhar a evolução na academia. Tema AMOLED (preto puro), tudo salvo localmente no celular.
+<p align="center">
+  <a href="https://github.com/dev-joaocarvalho/KGrow/releases/latest"><img src="https://img.shields.io/github/v/release/dev-joaocarvalho/KGrow?style=for-the-badge&color=B6FF3B&labelColor=0B0B0C&label=vers%C3%A3o" alt="Última versão"></a>
+  <a href="https://github.com/dev-joaocarvalho/KGrow/actions/workflows/android.yml"><img src="https://img.shields.io/github/actions/workflow/status/dev-joaocarvalho/KGrow/android.yml?branch=main&style=for-the-badge&labelColor=0B0B0C&label=build" alt="Build"></a>
+  <img src="https://img.shields.io/badge/Kotlin-2.2-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white&labelColor=0B0B0C" alt="Kotlin">
+  <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white&labelColor=0B0B0C" alt="Jetpack Compose">
+  <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=0B0B0C" alt="Android 8.0+">
+</p>
 
-## Funcionalidades
+<p align="center">
+  <b>KGrow</b> é um app Android de treino para quem busca <b>hipertrofia natural</b> e um físico em <b>V</b>: costas largas, ombros 3D e cintura fina.
+  Ele monta o treino do dia pela recuperação de cada músculo, ajusta o volume pela sua evolução real de força e registra tudo em uma interface AMOLED pensada para usar entre as séries.
+</p>
 
-- **Programas prontos** de hipertrofia para 3, 4 e 5 dias e um programa de Shape em V, importados como rotinas
-- **Rotinas** com pastas, cores, séries, faixa de repetições, aquecimento, descanso por exercício e supersets
-- **Treino ao vivo**: cronômetro, coluna "anterior" com o último treino, preenchimento automático, tipos de série (aquecimento, drop, falha), RPE opcional, deslizar para excluir série
-- **Timer de descanso** automático com vibração, ±15s e pular, também na notificação e na tela bloqueada
-- **Recordes**: aviso de PR durante o treino, 1RM estimado (Epley, Brzycki ou Lombardi), tabela de repetições
-- **Progresso**: frequência em mapa de calor, volume semanal, séries por músculo, exercícios mais feitos, PRs recentes
-- **Histórico** em calendário, resumo do treino, repetir treino, salvar treino como rotina
-- **Biblioteca** com ~90 exercícios em português, fotos da execução, passo a passo e dicas, filtros por músculo e equipamento, favoritos e exercícios personalizados
-- **Corpo**: peso, % de gordura e cintura com gráfico
-- **Calculadora de anilhas** com barra e anilhas configuráveis
-- **Personalização**: tema AMOLED/escuro/claro, cor de destaque (presets ou personalizada), Material You, arredondamento, densidade, cards da tela inicial, kg/lb, meta semanal e mais
-- **Backup** em JSON (exportar e importar)
+<p align="center">
+  <a href="https://github.com/dev-joaocarvalho/KGrow/releases/latest"><b>⬇️ Baixar o APK mais recente</b></a>
+</p>
 
-## Baixar o APK
+---
 
-Cada push na `main` gera um APK pelo GitHub Actions e publica em **Releases**. No celular, baixe o `.apk` da última release e instale (permita instalar de fontes desconhecidas).
+## 📱 Telas
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/01-inicio.png" width="200" alt="Início"><br><sub><b>Treino do dia</b></sub></td>
+    <td align="center"><img src="docs/screenshots/02-coach.png" width="200" alt="Coach adaptativo"><br><sub><b>Coach adaptativo</b></sub></td>
+    <td align="center"><img src="docs/screenshots/08-treino-ao-vivo.png" width="200" alt="Treino ao vivo"><br><sub><b>Treino ao vivo</b></sub></td>
+    <td align="center"><img src="docs/screenshots/03-progresso.png" width="200" alt="Progresso"><br><sub><b>Progresso</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/05-exercicio.png" width="200" alt="Detalhe do exercício"><br><sub><b>Evolução por exercício</b></sub></td>
+    <td align="center"><img src="docs/screenshots/04-exercicios.png" width="200" alt="Biblioteca"><br><sub><b>Biblioteca com 278 exercícios</b></sub></td>
+    <td align="center"><img src="docs/screenshots/06-treinos.png" width="200" alt="Rotinas"><br><sub><b>Rotinas e programas</b></sub></td>
+    <td align="center"><img src="docs/screenshots/07-agua.png" width="200" alt="Hidratação"><br><sub><b>Hidratação</b></sub></td>
+  </tr>
+</table>
+
+## ✨ Destaques
+
+### 🧠 Coach adaptativo
+A cada treino registrado o app recalcula o plano usando os seus próprios dados:
+
+| Sinal nos dados | O que o coach faz |
+|---|---|
+| Força de um músculo **subindo** | Mantém o volume que está funcionando |
+| Força **estagnada** e volume abaixo do teto | **+1 série** por sessão para destravar |
+| Força **caindo** ou volume já no teto | **−1 série** para recuperar |
+| Exercício sem bater recorde há **3 treinos** | Troca por uma **variação** para renovar o estímulo |
+| Força caindo em vários músculos, RPE alto ou 8 semanas sem pausa | Recomenda uma **semana de deload** |
+| Dorsal ou ombros evoluindo atrás do peito | Dá **prioridade aos músculos do V** na escolha do treino |
+| Cintura subindo ou peso parado | Ajusta a orientação de **superávit calórico** |
+
+### 🗓️ Treino do dia automático
+Escolhe entre *Costas e bíceps*, *Peito, ombros e tríceps*, *Pernas e abdômen*, *Ombros e braços* e *Superior em V* pela **recuperação de cada músculo** e pelo volume que ainda falta na semana. Cada exercício já vem com séries, faixa de repetições, descanso, aquecimento e **carga sugerida** por progressão dupla.
+
+### 🏋️ Treino ao vivo
+- Coluna "anterior" com o último treino e preenchimento automático
+- Tipos de série (aquecimento, drop, falha), RPE e supersets
+- **Timer de descanso** com contagem regressiva, barra de progresso e próxima série na notificação, mantido por um serviço em primeiro plano
+- Aviso de **recorde pessoal** na hora e calculadora de anilhas
+
+### 📈 Progresso
+Mapa de calor de frequência, volume semanal, séries por músculo, 1RM estimado (Epley, Brzycki ou Lombardi), tabela de repetições, histórico em calendário e medidas corporais.
+
+### 📚 Biblioteca
+**278 exercícios** em português com fotos da execução, passo a passo, nota de 1 a 5 para hipertrofia e selo de quais ajudam no shape em V. Dá para favoritar e criar exercícios próprios.
+
+### 💧 Hidratação, widgets e integrações
+- Meta de água com lembretes inteligentes
+- Widgets de **água**, **semana de treino** e **volume**
+- Envio dos treinos ao **Health Connect**, para o GymRats e outros apps fazerem o check-in sozinhos
+
+### 🎨 Feito para usar na academia
+Tema **AMOLED** (preto puro), menu pílula de vidro fosco, cor de destaque personalizável (o ícone do app acompanha), Material You, animações fluidas e transições com direção e profundidade.
+
+### 🔒 Privacidade
+Sem conta, sem anúncios e sem internet: tudo fica salvo no celular, com **backup em JSON** para exportar e importar.
+
+## 🧬 Base científica
+
+As regras seguem as revisões atuais sobre hipertrofia em praticantes naturais:
+
+- **Volume:** 10 a 20 séries duras por músculo na semana, com dorsal e ombros no topo da faixa
+- **Intensidade:** séries terminando a 0–3 repetições da falha
+- **Repetições:** compostos pesados de 6 a 10, máquinas de 8 a 12 e isoladores de 10 a 20
+- **Frequência:** cada músculo 2× por semana
+- **Amplitude:** preferência por exercícios que alongam o músculo sob carga
+- **Progressão dupla:** subir a carga só quando todas as séries chegam ao topo da faixa
+
+## 🛠️ Tecnologia
+
+| Camada | Escolha |
+|---|---|
+| Linguagem | Kotlin 2.2 |
+| UI | Jetpack Compose + Material 3, Navigation Compose |
+| Estado | ViewModel + `StateFlow` |
+| Persistência | JSON local com `kotlinx.serialization`, gravação atômica e cópia `.bak` |
+| Integrações | Health Connect, Glance (widgets), AlarmManager, serviço em primeiro plano |
+| Build | Gradle 8.14 (Kotlin DSL), AGP 8.12, R8 com minificação e remoção de recursos |
+| CI/CD | GitHub Actions: cada push na `main` gera e publica um APK assinado |
+| Screenshots | Robolectric + Roborazzi, renderizando as telas reais sem emulador |
+
+```
+app/src/main/java/com/kgrow/app/
+├── data/        Modelos, repositório, analytics, coach de hipertrofia, planejador do dia e coach adaptativo
+├── ui/
+│   ├── screens/     Telas (início, treino ao vivo, progresso, biblioteca, rotinas...)
+│   ├── components/  Componentes reutilizáveis (cartões, gráficos, vidro fosco, timer)
+│   └── theme/       Tema AMOLED, cores de destaque e tipografia
+├── rest/        Timer de descanso, notificação e serviço em primeiro plano
+├── widget/      Widgets da tela inicial (Glance)
+└── water/       Lembretes de hidratação
+```
+
+## 🚀 Como rodar
+
+Requisitos: **JDK 17+** e **Android SDK 36**.
+
+```bash
+# APK de release assinado
+./gradlew assembleRelease
+
+# Regerar as imagens do README (sem emulador)
+./gradlew :app:testDebugUnitTest --tests "*ScreenshotTest*"
+```
+
+### Instalação pelo APK
+Cada push na `main` gera uma release `build-N` com o arquivo `KGrow-1.0.N.apk`. No celular, baixe o APK da [última release](https://github.com/dev-joaocarvalho/KGrow/releases/latest) e permita instalar de fontes desconhecidas.
 
 O APK é assinado com o keystore público em `keystore/`, então as atualizações instalam por cima sem perder dados. Para usar um keystore próprio, cadastre os secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` e `KEY_PASSWORD` (trocar a assinatura exige desinstalar a versão anterior).
 
-## Build local
-
-```
-./gradlew assembleRelease
-```
-
-Requer JDK 17+ e Android SDK 36.
-
-## Créditos
+## 🙏 Créditos
 
 Fotos dos exercícios: [Free Exercise DB](https://github.com/yuhonas/free-exercise-db) (domínio público, Unlicense).
+
+---
+
+<p align="center">Feito por <a href="https://github.com/dev-joaocarvalho">João Carvalho</a></p>
