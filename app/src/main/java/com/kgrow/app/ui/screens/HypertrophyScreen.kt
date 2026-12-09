@@ -67,8 +67,8 @@ fun HypertrophyScreen(vm: AppViewModel, nav: NavHostController) {
             verticalArrangement = Arrangement.spacedBy(sp.gap),
         ) {
             item(key = "hero") { HeroCard() }
-            item(key = "volume") { WeeklyVolumeCard(data.workouts, { vm.exercise(it, data) }) }
             item(key = "trends") { TrendsCard(adaptation) }
+            item(key = "volume") { WeeklyVolumeCard(data.workouts, { vm.exercise(it, data) }) }
             item(key = "rank_title") { SectionTitle("Melhores exercícios por músculo") }
             item(key = "chips") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -246,8 +246,8 @@ private fun TrendsCard(a: Adaptation) {
                     Text(
                         buildString {
                             append(t.trend.label)
-                            if (t.trend != Trend.UNKNOWN) append(" · ${if (t.pctPerWeek >= 0) "+" else ""}${"%.1f".format(t.pctPerWeek)}%/sem")
-                            append(" · ${Hypertrophy.roundSets(t.avgWeeklySets)} séries/sem")
+                            if (t.trend != Trend.UNKNOWN) append(" · ${fmtPct(t.pctPerWeek)}/sem")
+                            append(" · ${fmtSets(t.avgWeeklySets)} séries/sem")
                         },
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -259,8 +259,20 @@ private fun TrendsCard(a: Adaptation) {
                     else -> "mantém"
                 }
                 Text(adj, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
-                    color = when { t.setDelta > 0 -> ReadyGreen; t.setDelta < 0 || a.deload -> AlmostYellow; else -> MaterialTheme.colorScheme.onSurfaceVariant })
+                    color = when { a.deload || t.setDelta < 0 -> AlmostYellow; t.setDelta > 0 -> ReadyGreen; else -> MaterialTheme.colorScheme.onSurfaceVariant })
             }
         }
     }
+}
+
+private val ptBr = java.util.Locale("pt", "BR")
+
+private fun fmtPct(v: Double): String {
+    val r = Math.round(v * 10) / 10.0
+    return (if (r > 0) "+" else "") + String.format(ptBr, "%.1f%%", if (r == 0.0) 0.0 else r)
+}
+
+private fun fmtSets(v: Double): String {
+    val r = Hypertrophy.roundSets(v)
+    return if (r % 1.0 == 0.0) r.toInt().toString() else String.format(ptBr, "%.1f", r)
 }

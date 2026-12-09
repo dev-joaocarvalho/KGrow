@@ -54,6 +54,11 @@ object Adaptive {
 
     private val vMuscles = listOf(MuscleGroup.BACK, MuscleGroup.SHOULDERS)
 
+    private fun fmtSets(v: Double): String {
+        val r = Hypertrophy.roundSets(v)
+        return if (r % 1.0 == 0.0) r.toInt().toString() else String.format(java.util.Locale("pt", "BR"), "%.1f", r)
+    }
+
     /** 1RM estimado da melhor série de trabalho do exercício em cada treino, em ordem cronológica. */
     private fun sessions(exId: String, workouts: List<Workout>): List<Pair<Long, Double>> =
         workouts.mapNotNull { w ->
@@ -172,12 +177,12 @@ object Adaptive {
             val t = trends.getValue(m)
             insights += Insight(InsightKind.PRIORITY, "${m.label} em prioridade",
                 if (t.avgWeeklySets < (Hypertrophy.weeklyTargets[m]?.first ?: 0))
-                    "Só ${Hypertrophy.roundSets(t.avgWeeklySets)} séries por semana, abaixo do mínimo para o V. O treino do dia vai puxar esse músculo com mais frequência."
+                    "Só ${fmtSets(t.avgWeeklySets)} séries por semana, abaixo do mínimo para o V. O treino do dia vai puxar esse músculo com mais frequência."
                 else "Evoluindo mais devagar que o peito. Para o V ficar largo, ele ganha preferência na escolha do treino.")
         }
         trends.values.filter { it.setDelta > 0 && it.trend == Trend.STALLED }.forEach { t ->
             insights += Insight(InsightKind.VOLUME_UP, "${t.muscle.label}: +1 série",
-                "Força parada há algumas semanas e volume abaixo do teto (${Hypertrophy.roundSets(t.avgWeeklySets)}/semana). Mais séries para destravar.")
+                "Força parada há algumas semanas e volume abaixo do teto (${fmtSets(t.avgWeeklySets)}/semana). Mais séries para destravar.")
         }
         trends.values.filter { it.setDelta < 0 }.forEach { t ->
             insights += Insight(InsightKind.VOLUME_DOWN, "${t.muscle.label}: −1 série",
