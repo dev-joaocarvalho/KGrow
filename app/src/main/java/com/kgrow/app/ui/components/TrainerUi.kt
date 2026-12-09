@@ -1,5 +1,10 @@
 package com.kgrow.app.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -54,9 +59,11 @@ fun WeekPlanCard(days: List<PlannedDay>, onOpenToday: (() -> Unit)? = null) {
             days.forEachIndexed { i, d ->
                 val sel = i == selected
                 val c = if (d.rest) AlmostYellow else primary
+                val bg by androidx.compose.animation.animateColorAsState(if (sel) c.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f), label = "dia")
+                val lift by androidx.compose.animation.core.animateFloatAsState(if (sel) 1.06f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 500f), label = "lift")
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                        .background(if (sel) c.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f))
+                    Modifier.weight(1f).graphicsLayer { scaleX = lift; scaleY = lift }.clip(RoundedCornerShape(14.dp))
+                        .background(bg)
                         .then(if (sel) Modifier.border(1.dp, c.copy(alpha = 0.6f), RoundedCornerShape(14.dp)) else Modifier)
                         .clickable { selected = i }
                         .padding(vertical = 8.dp),
@@ -78,6 +85,8 @@ fun WeekPlanCard(days: List<PlannedDay>, onOpenToday: (() -> Unit)? = null) {
             }
         }
         Spacer(Modifier.height(12.dp))
+        AnimatedContent(day, label = "diaSel", transitionSpec = { (fadeIn(tween(220)) + slideInVertically { it / 6 }) togetherWith fadeOut(tween(120)) using androidx.compose.animation.SizeTransform(clip = false) }) { day ->
+        Column {
         Text(
             "${day.label} · ${day.plan?.title ?: "Descanso"}",
             style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
@@ -94,6 +103,8 @@ fun WeekPlanCard(days: List<PlannedDay>, onOpenToday: (() -> Unit)? = null) {
         }
         if (onOpenToday != null && selected == 0 && !day.rest) {
             TextButton(onClick = onOpenToday, contentPadding = PaddingValues(0.dp)) { Text("Ver o treino de hoje") }
+        }
+        }
         }
     }
 }
@@ -172,7 +183,7 @@ fun SmartSwapDialog(
                 if (suggestions.isEmpty()) Text("Nenhuma alternativa disponível com os equipamentos da sua academia.", style = MaterialTheme.typography.bodyMedium)
                 suggestions.forEachIndexed { i, s ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        Modifier.popIn(delayMs = 60 + i * 60).fillMaxWidth().clip(RoundedCornerShape(14.dp))
                             .background(if (i == 0) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else Color.Transparent)
                             .clickable { onPick(s.exercise.id, noEquipment) }
                             .padding(horizontal = 8.dp, vertical = 8.dp),

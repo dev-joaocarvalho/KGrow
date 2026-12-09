@@ -191,3 +191,37 @@ fun CelebrationOverlay(events: Flow<Celebration>, accent: Color) {
         }
     }
 }
+
+/** Deixa as barras do sistema transparentes também dentro de diálogos em tela cheia. */
+@Composable
+fun TransparentDialogBars() {
+    val view = androidx.compose.ui.platform.LocalView.current
+    SideEffect {
+        val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window ?: return@SideEffect
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+    }
+}
+
+/**
+ * Entrada com mola: o elemento surge crescendo e subindo um pouco, com atraso opcional
+ * para criar cascata em listas curtas. Anima só quando entra na composição.
+ */
+@Composable
+fun Modifier.popIn(delayMs: Int = 0, from: Float = 0.92f): Modifier {
+    val p = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        if (delayMs > 0) delay(delayMs.toLong())
+        p.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 420f))
+    }
+    return graphicsLayer {
+        val v = p.value
+        alpha = v.coerceIn(0f, 1f)
+        val s = from + (1f - from) * v
+        scaleX = s; scaleY = s
+        translationY = (1f - v) * 18.dp.toPx()
+    }
+}

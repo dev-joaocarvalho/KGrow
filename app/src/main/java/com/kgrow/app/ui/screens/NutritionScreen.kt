@@ -177,7 +177,7 @@ private fun MacroHero(t: MacroTargets, goal: BodyGoal) {
             Column(Modifier.weight(1f)) {
                 Text("META DIÁRIA · ${goal.label.uppercase()}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = primary)
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text("${t.kcal}", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black)
+                    AnimatedText("${t.kcal}", style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Black))
                     Spacer(Modifier.width(6.dp))
                     Text("kcal", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
                 }
@@ -204,7 +204,7 @@ private fun MacroTile(label: String, grams: Int, color: Color, sub: String, modi
         modifier.clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.Bold)
-        Text("$grams g", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+        AnimatedText("$grams g", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold))
         Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

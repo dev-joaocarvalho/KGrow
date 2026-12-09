@@ -78,6 +78,8 @@ fun ActiveWorkoutScreen(vm: AppViewModel, nav: NavHostController) {
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        // A lista corre por trás da barra de navegação transparente e termina acima dela
+        contentWindowInsets = WindowInsets(0),
         topBar = {
             TopAppBar(
                 navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.Default.KeyboardArrowDown, "Minimizar") } },
@@ -100,8 +102,12 @@ fun ActiveWorkoutScreen(vm: AppViewModel, nav: NavHostController) {
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             // progresso geral
+            val progress by androidx.compose.animation.core.animateFloatAsState(
+                if (totalSets == 0) 0f else doneSets / totalSets.toFloat(),
+                androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 120f), label = "progresso",
+            )
             LinearProgressIndicator(
-                progress = { if (totalSets == 0) 0f else doneSets / totalSets.toFloat() },
+                progress = { progress },
                 modifier = Modifier.fillMaxWidth().height(3.dp),
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 drawStopIndicator = {},
@@ -117,7 +123,10 @@ fun ActiveWorkoutScreen(vm: AppViewModel, nav: NavHostController) {
             LazyColumn(
                 Modifier.fillMaxSize().imePadding(),
                 state = listState,
-                contentPadding = PaddingValues(horizontal = sp.screen, vertical = 12.dp),
+                contentPadding = PaddingValues(
+                    start = sp.screen, end = sp.screen, top = 12.dp,
+                    bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                ),
                 verticalArrangement = Arrangement.spacedBy(sp.gap),
             ) {
                 item {
@@ -133,6 +142,7 @@ fun ActiveWorkoutScreen(vm: AppViewModel, nav: NavHostController) {
                     val idx = w.exercises.indexOf(ex)
                     val next = w.exercises.getOrNull(idx + 1)
                     val linkedNext = ex.supersetGroup != null && next?.supersetGroup == ex.supersetGroup
+                    Box(Modifier.animateItem(fadeInSpec = tween(220), placementSpec = androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f), fadeOutSpec = tween(180))) {
                     ActiveExerciseCard(
                         vm = vm, ex = ex, data = data, settings = settings,
                         isLast = idx == w.exercises.lastIndex, isFirst = idx == 0, linkedNext = linkedNext,
@@ -142,6 +152,7 @@ fun ActiveWorkoutScreen(vm: AppViewModel, nav: NavHostController) {
                         onNotes = { notesFor = ex },
                         onPlates = { kg -> showPlates = kg },
                     )
+                    }
                 }
                 item {
                     Button(
@@ -286,10 +297,13 @@ private fun ActiveExerciseCard(
         AppCard(padding = 0.dp) {
             Row {
                 if (groupColor != null) Box(Modifier.width(4.dp).fillMaxHeight().background(groupColor))
-                Column(Modifier.padding(vertical = 12.dp)) {
+                Column(Modifier.animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 400f)).padding(vertical = 12.dp)) {
                     Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
-                            ExerciseAvatar(info, 40.dp)
+                            AnimatedContent(
+                                info, label = "troca",
+                                transitionSpec = { (scaleIn(androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 400f), 0.6f) + fadeIn()) togetherWith (scaleOut(targetScale = 0.6f) + fadeOut()) },
+                            ) { ExerciseAvatar(it, 40.dp) }
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text(info?.name ?: "Exercício removido", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, maxLines = 2)
@@ -333,7 +347,7 @@ private fun ActiveExerciseCard(
                         val label = if (set.type == SetType.NORMAL) "${++normalIndex}" else set.type.short
                         val prev = previous.getOrNull(prevIndex++)
                         key(set.id) {
-                            SetRow(vm, ex, set, label, prev, type, settings, onPlates)
+                            Box(Modifier.popIn()) { SetRow(vm, ex, set, label, prev, type, settings, onPlates) }
                         }
                     }
                     TextButton(

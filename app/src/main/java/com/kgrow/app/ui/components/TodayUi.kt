@@ -1,6 +1,7 @@
 package com.kgrow.app.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -162,8 +163,14 @@ fun TodayPlanCard(
                 Spacer(Modifier.height(16.dp))
                 Text("O QUE FAZER", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.sp)
                 Spacer(Modifier.height(6.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    plan.exercises.forEachIndexed { i, pe -> PlanRow(i + 1, pe, settings) { onOpenExercise(pe.exercise.id) } }
+                AnimatedContent(
+                    plan, label = "lista",
+                    contentKey = { it.template },
+                    transitionSpec = { (fadeIn(tween(260, 80)) + slideInVertically { it / 8 }) togetherWith fadeOut(tween(120)) using SizeTransform(clip = false) },
+                ) { p ->
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        p.exercises.forEachIndexed { i, pe -> Box(Modifier.popIn(delayMs = i * 45)) { PlanRow(i + 1, pe, settings) { onOpenExercise(pe.exercise.id) } } }
+                    }
                 }
 
                 Spacer(Modifier.height(16.dp))

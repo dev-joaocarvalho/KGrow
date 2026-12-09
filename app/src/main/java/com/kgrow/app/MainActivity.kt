@@ -42,6 +42,11 @@ class MainActivity : ComponentActivity() {
                     navigationBarStyle = if (light) SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
                     else SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
                 )
+                if (Build.VERSION.SDK_INT >= 29) {
+                    // Sem a película escura do sistema: a barra de navegação fica totalmente transparente
+                    window.isNavigationBarContrastEnforced = false
+                    window.isStatusBarContrastEnforced = false
+                }
             }
             val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
             val wantsNotification = settings.restNotification && data.active != null

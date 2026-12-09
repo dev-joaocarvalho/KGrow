@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -83,8 +84,9 @@ fun GymScreen(vm: AppViewModel, nav: NavHostController) {
             items(machines, key = { it.id }) { e ->
                 val typeOn = e.equipment in s.gymEquipment
                 val has = typeOn && e.id !in s.unavailableExercises
+                val alpha by androidx.compose.animation.core.animateFloatAsState(if (typeOn) 1f else 0.45f, label = "a")
                 Row(
-                    Modifier.fillMaxWidth().clickable(enabled = typeOn) { vm.setExerciseAvailable(e.id, !has) }.padding(vertical = 4.dp),
+                    Modifier.animateItem().graphicsLayer { this.alpha = alpha }.fillMaxWidth().clickable(enabled = typeOn) { vm.setExerciseAvailable(e.id, !has) }.padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ExerciseThumb(e.id, 40.dp)

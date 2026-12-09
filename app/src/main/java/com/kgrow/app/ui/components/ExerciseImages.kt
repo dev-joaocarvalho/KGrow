@@ -26,6 +26,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -46,32 +52,86 @@ private object AssetImages {
     }
 }
 
+/** Resultado do carregamento: ainda carregando, imagem pronta ou sem imagem para esse exercício. */
+sealed interface AssetImageState {
+    data object Loading : AssetImageState
+    data object Missing : AssetImageState
+    data class Ready(val image: ImageBitmap) : AssetImageState
+}
+
 @Composable
-fun rememberAssetImage(path: String, sampleSize: Int = 1): ImageBitmap? {
+fun rememberAssetImageState(path: String, sampleSize: Int = 1): AssetImageState {
     val ctx = LocalContext.current
     val key = "$path@$sampleSize"
-    val state = produceState(AssetImages.cache.get(key), key) {
-        if (value != null) return@produceState
-        value = withContext(Dispatchers.IO) {
+    // O estado é recriado a cada caminho: ao trocar de exercício nunca sobra a imagem do anterior
+    val state = remember(key) {
+        mutableStateOf<AssetImageState>(AssetImages.cache.get(key)?.let { AssetImageState.Ready(it) } ?: AssetImageState.Loading)
+    }
+    LaunchedEffect(key) {
+        if (state.value is AssetImageState.Ready) return@LaunchedEffect
+        val bmp = withContext(Dispatchers.IO) {
             runCatching {
                 ctx.assets.open(path).use {
                     BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sampleSize })
-                }?.asImageBitmap()?.also { bmp -> AssetImages.cache.put(key, bmp) }
+                }?.asImageBitmap()
             }.getOrNull()
         }
+        state.value = if (bmp != null) { AssetImages.cache.put(key, bmp); AssetImageState.Ready(bmp) } else AssetImageState.Missing
     }
     return state.value
 }
 
-/** Miniatura do exercicio (primeiro quadro), usada nas listas. */
+@Composable
+fun rememberAssetImage(path: String, sampleSize: Int = 1): ImageBitmap? =
+    (rememberAssetImageState(path, sampleSize) as? AssetImageState.Ready)?.image
+
+/** Miniatura do exercício (primeiro quadro), usada nas listas. */
 @Composable
 fun ExerciseThumb(id: String, size: Dp, modifier: Modifier = Modifier) {
-    val img = rememberAssetImage(ExerciseGuide.imagePath(id, 0), sampleSize = if (size < 64.dp) 4 else 2)
+    val state = rememberAssetImageState(ExerciseGuide.imagePath(id, 0), sampleSize = if (size < 72.dp) 2 else 1)
+    val shape = RoundedCornerShape(size / 3)
+    Box(modifier.size(size).clip(shape), contentAlignment = Alignment.Center) {
+        Crossfade(state, animationSpec = tween(260), label = "thumb") { s ->
+            when (s) {
+                is AssetImageState.Ready -> Box(Modifier.fillMaxSize().background(Color.White)) {
+                    Image(s.image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                }
+                AssetImageState.Loading -> Box(Modifier.fillMaxSize().shimmer())
+                AssetImageState.Missing -> ThumbPlaceholder(id, size)
+            }
+        }
+    }
+}
+
+/** Exercício sem foto (ex.: criado pela pessoa): ícone sobre a cor do músculo. */
+@Composable
+private fun ThumbPlaceholder(id: String, size: Dp) {
+    val muscle = com.kgrow.app.data.ExerciseLibrary.get(id)?.muscle
+    val c = muscle?.let { muscleColor(it) } ?: MaterialTheme.colorScheme.primary
     Box(
-        modifier.size(size).clip(RoundedCornerShape(size / 3)).background(Color.White),
+        Modifier.fillMaxSize().background(Brush.linearGradient(listOf(c.copy(alpha = 0.35f), c.copy(alpha = 0.12f)))),
         contentAlignment = Alignment.Center,
     ) {
-        if (img != null) Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        Icon(Icons.Outlined.FitnessCenter, null, Modifier.size(size * 0.45f), tint = c)
+    }
+}
+
+/** Brilho que percorre o elemento enquanto ele carrega. */
+@Composable
+fun Modifier.shimmer(): Modifier {
+    val base = MaterialTheme.colorScheme.surfaceContainerHighest
+    val t = rememberInfiniteTransition(label = "shimmer")
+    val x by t.animateFloat(-1f, 2f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "x")
+    return drawBehind {
+        drawRect(base)
+        val w = size.width
+        drawRect(
+            Brush.linearGradient(
+                listOf(Color.Transparent, Color.White.copy(alpha = 0.10f), Color.Transparent),
+                start = androidx.compose.ui.geometry.Offset(w * x - w * 0.5f, 0f),
+                end = androidx.compose.ui.geometry.Offset(w * x + w * 0.5f, size.height),
+            ),
+        )
     }
 }
 
@@ -80,8 +140,8 @@ fun ExerciseThumb(id: String, size: Dp, modifier: Modifier = Modifier) {
 fun ExerciseAnimation(id: String, modifier: Modifier = Modifier) {
     val first = rememberAssetImage(ExerciseGuide.imagePath(id, 0))
     val second = rememberAssetImage(ExerciseGuide.imagePath(id, 1))
-    var frame by remember { mutableIntStateOf(0) }
-    var playing by remember { mutableStateOf(true) }
+    var frame by remember(id) { mutableIntStateOf(0) }
+    var playing by remember(id) { mutableStateOf(true) }
     val hold = 1300
     val progress = remember { Animatable(0f) }
     LaunchedEffect(playing, frame) {

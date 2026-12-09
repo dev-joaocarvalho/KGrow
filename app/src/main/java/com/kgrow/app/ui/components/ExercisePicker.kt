@@ -187,6 +187,7 @@ fun ExercisePickerDialog(
     val showRecent = query.isEmpty() && muscle == null && equipment == null && !onlyFav && recent.isNotEmpty()
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        TransparentDialogBars()
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
