@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.*
@@ -100,6 +101,10 @@ fun TodayPlanCard(
                     }
                 }
             }
+            if (plan.adaptation.insights.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                CoachInsights(plan.adaptation.insights)
+            }
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Schedule, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -139,6 +144,46 @@ fun TodayPlanCard(
     }
 }
 
+/** O que o coach adaptativo mudou no plano e por quê. */
+@Composable
+private fun CoachInsights(insights: List<Insight>) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val shown = if (expanded) insights else insights.take(2)
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f))
+            .padding(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(16.dp), tint = VShapeColor)
+            Spacer(Modifier.width(6.dp))
+            Text("Coach adaptativo", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = VShapeColor)
+        }
+        shown.forEach { ins ->
+            val c = when (ins.kind) {
+                InsightKind.VOLUME_UP, InsightKind.GOOD -> ReadyGreen
+                InsightKind.VOLUME_DOWN, InsightKind.DELOAD, InsightKind.NUTRITION -> AlmostYellow
+                InsightKind.SWAP, InsightKind.PRIORITY -> VShapeColor
+            }
+            Row(Modifier.padding(top = 8.dp)) {
+                Box(Modifier.padding(top = 6.dp).size(7.dp).clip(CircleShape).background(c))
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text(ins.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text(ins.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        if (insights.size > 2) {
+            Text(
+                if (expanded) "Mostrar menos" else "Ver mais ${insights.size - 2} ajustes",
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 8.dp).clip(CircleShape).clickable { expanded = !expanded }.padding(vertical = 4.dp, horizontal = 2.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun PlanRow(n: Int, pe: PlannedExercise, settings: Settings, onClick: () -> Unit) {
     val p = pe.prescription
@@ -160,6 +205,17 @@ private fun PlanRow(n: Int, pe: PlannedExercise, settings: Settings, onClick: ()
                     if (pe.warmups > 0) append(" · +${pe.warmups} aquec.")
                 },
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+            )
+        }
+        pe.tag?.let { tag ->
+            val c = when {
+                tag.startsWith("+") -> ReadyGreen
+                tag.startsWith("−") || tag == "deload" -> AlmostYellow
+                else -> VShapeColor
+            }
+            Text(
+                tag, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = c, maxLines = 1,
+                modifier = Modifier.padding(end = 8.dp).clip(CircleShape).background(c.copy(alpha = 0.14f)).padding(horizontal = 7.dp, vertical = 2.dp),
             )
         }
         val w = pe.suggestion?.weightKg

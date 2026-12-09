@@ -42,8 +42,8 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
         val byId = allExercises.associateBy { it.id }
         Recovery.compute(workouts, { byId[it] })
     }
-    val plans = remember(workouts, allExercises, settings.weeklyGoal, settings.unit, settings.weightStep) {
-        DailyPlanner.plans(workouts, allExercises, settings)
+    val plans = remember(workouts, data.body, allExercises, settings.weeklyGoal, settings.unit, settings.weightStep) {
+        DailyPlanner.plans(workouts, allExercises, settings, body = data.body)
     }
 
     Scaffold(

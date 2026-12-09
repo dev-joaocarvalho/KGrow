@@ -55,6 +55,7 @@ fun HypertrophyScreen(vm: AppViewModel, nav: NavHostController) {
         data.workouts.flatMap { w -> w.exercises.map { it.exerciseId } }.toSet()
     }
     val shown = if (showAll) ranking else ranking.take(10)
+    val adaptation = remember(data.workouts, data.body, all) { Adaptive.analyze(data.workouts, all.associateBy { it.id }, data.body) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -67,6 +68,7 @@ fun HypertrophyScreen(vm: AppViewModel, nav: NavHostController) {
         ) {
             item(key = "hero") { HeroCard() }
             item(key = "volume") { WeeklyVolumeCard(data.workouts, { vm.exercise(it, data) }) }
+            item(key = "trends") { TrendsCard(adaptation) }
             item(key = "rank_title") { SectionTitle("Melhores exercícios por músculo") }
             item(key = "chips") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -195,4 +197,70 @@ private fun muscleHint(m: MuscleGroup) = when (m) {
     MuscleGroup.ABS -> "Carga progressiva no reto abdominal; evite carga pesada nos oblíquos para manter a cintura fina."
     MuscleGroup.TRAPS -> "Pouco volume direto: o trapézio já trabalha nas remadas e excesso estreita visualmente os ombros."
     else -> ""
+}
+
+/** Tendência de força de cada músculo e o ajuste que o coach aplica no treino em V. */
+@Composable
+private fun TrendsCard(a: Adaptation) {
+    val list = Recovery.tracked.mapNotNull { a.trends[it] }.filter { it.trend != Trend.UNKNOWN || it.setDelta != 0 }
+    AppCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(18.dp), tint = VShapeColor)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Coach adaptativo", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (a.deload) "Semana de deload ativa" else "Força das últimas 6 semanas e ajuste de volume",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (list.isEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Registre pelo menos 3 treinos com carga e repetições para o coach medir sua evolução e ajustar o treino em V.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@AppCard
+        }
+        Spacer(Modifier.height(6.dp))
+        list.forEach { t ->
+            val c = when (t.trend) {
+                Trend.PROGRESSING -> ReadyGreen
+                Trend.STALLED -> AlmostYellow
+                Trend.REGRESSING -> TiredRed
+                Trend.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(c))
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(t.muscle.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        if (t.muscle in Hypertrophy.vPriority) { Spacer(Modifier.width(6.dp)); VBadge(text = "V") }
+                        if (a.priorityBoost.containsKey(t.muscle)) {
+                            Spacer(Modifier.width(6.dp))
+                            Text("prioridade", style = MaterialTheme.typography.labelSmall, color = VShapeColor)
+                        }
+                    }
+                    Text(
+                        buildString {
+                            append(t.trend.label)
+                            if (t.trend != Trend.UNKNOWN) append(" · ${if (t.pctPerWeek >= 0) "+" else ""}${"%.1f".format(t.pctPerWeek)}%/sem")
+                            append(" · ${Hypertrophy.roundSets(t.avgWeeklySets)} séries/sem")
+                        },
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                val adj = when {
+                    a.deload -> "deload"
+                    t.setDelta > 0 -> "+${t.setDelta} série"
+                    t.setDelta < 0 -> "${t.setDelta} série".replace("-", "−")
+                    else -> "mantém"
+                }
+                Text(adj, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                    color = when { t.setDelta > 0 -> ReadyGreen; t.setDelta < 0 || a.deload -> AlmostYellow; else -> MaterialTheme.colorScheme.onSurfaceVariant })
+            }
+        }
+    }
 }

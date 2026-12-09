@@ -96,6 +96,9 @@ data class PlannedExercise(
     val prescription: Prescription,
     val suggestion: LoadSuggestion?,
     val reduced: Boolean,
+    /** Ajuste do coach adaptativo nesse exercício, ex.: "+1 série", "variação nova". */
+    val tag: String? = null,
+    val note: String = "",
 )
 
 data class DailyPlan(
@@ -106,8 +109,9 @@ data class DailyPlan(
     val score: Double,
     val restRecommended: Boolean,
     val reason: String,
+    val adaptation: Adaptation = Adaptation.NONE,
 ) {
-    val title get() = template.title
+    val title get() = if (adaptation.deload) "${template.title} · Deload" else template.title
     val routineId get() = "auto:${template.name}"
 }
 
@@ -189,9 +193,11 @@ object DailyPlanner {
         all: List<Exercise>,
         settings: Settings,
         now: Long = System.currentTimeMillis(),
+        body: List<BodyEntry> = emptyList(),
     ): List<DailyPlan> {
         val byId = all.associateBy { it.id }
         val resolve: (String) -> Exercise? = { byId[it] }
+        val adapt = Adaptive.analyze(workouts, byId, body, now)
         val recovery = Recovery.compute(workouts, resolve, now)
         val since = now - 7L * 24 * 3600 * 1000
         val weekSets = muscleSets(workouts.filter { it.startedAt >= since }, resolve)
@@ -213,13 +219,14 @@ object DailyPlanner {
                 val mid = (target.first + target.last) / 2.0
                 val need = ((mid - (weekSets[m] ?: 0.0)) / mid).coerceIn(0.15, 1.0)
                 val readiness = if (r < 0.5) r * 0.3 else r
-                score += weight(m) * readiness * (0.45 + 0.55 * need)
+                val w = weight(m) * (adapt.priorityBoost[m] ?: 1.0)
+                score += w * readiness * (0.45 + 0.55 * need)
                 wsum += weight(m)
             }
             score /= wsum
             if (t.name == lastTemplate) score *= 0.55
             if (t == DayTemplate.DELTS_ARMS) score *= 0.9
-            build(t, recovery, weekSets, byId, used, workouts, settings, score)
+            build(t, recovery, weekSets, byId, used, workouts, settings, score, adapt)
         }.sortedByDescending { it.score }.let { list ->
             val best = list.firstOrNull() ?: return@let list
             val avgReady = best.template.focus.map { recovery[it]?.percent ?: 1f }.average()
@@ -251,17 +258,23 @@ object DailyPlanner {
         workouts: List<Workout>,
         settings: Settings,
         score: Double,
+        adapt: Adaptation,
     ): DailyPlan {
         val chosen = mutableSetOf<String>()
+        val seenMuscles = mutableSetOf<MuscleGroup>()
         val out = mutableListOf<PlannedExercise>()
         slots(t).forEach { slot ->
             val r = rec[slot.muscle]?.percent ?: 1f
             if (r < 0.5f && !slot.core) return@forEach
             val options = slot.candidates.filter { it in byId && it !in chosen }
             if (options.isEmpty()) return@forEach
-            // Repetir o exercício que a pessoa já faz facilita a progressão de carga.
-            val id = options.minByOrNull { c -> used.indexOf(c).let { if (it < 0) Int.MAX_VALUE else it } }
-                ?.takeIf { it in used } ?: options.first()
+            // Repetir o exercício que a pessoa já faz facilita a progressão de carga,
+            // a menos que ele esteja travado: aí entra uma variação para renovar o estímulo.
+            fun pick(list: List<String>) = list.minByOrNull { c -> used.indexOf(c).let { if (it < 0) Int.MAX_VALUE else it } }
+                ?.takeIf { it in used } ?: list.first()
+            val usual = pick(options)
+            val id = if (usual in adapt.stalledExercises) pick(options.filter { it !in adapt.stalledExercises }.ifEmpty { options }) else usual
+            val swapped = id != usual
             val ex = byId.getValue(id)
             val p = Hypertrophy.prescription(ex) ?: return@forEach
             val target = Hypertrophy.weeklyTargets[slot.muscle]
@@ -269,6 +282,23 @@ object DailyPlanner {
             var reduced = false
             if (r < 0.8f) { sets = (sets - 1).coerceAtLeast(2); reduced = true }
             if (target != null && (week[slot.muscle] ?: 0.0) > target.last) { sets = (sets - 1).coerceAtLeast(2); reduced = true }
+            val before = sets
+            sets = Adaptive.adjustSets(sets, slot.muscle, adapt, slot.muscle !in seenMuscles)
+            seenMuscles += slot.muscle
+            val tag = when {
+                adapt.deload -> "deload"
+                swapped -> "variação nova"
+                sets > before -> "+${sets - before} série"
+                sets < before -> "−${before - sets} série"
+                else -> null
+            }
+            val note = when {
+                adapt.deload -> "Deload: $sets séries, mesma carga, pare com 3–4 repetições de reserva."
+                swapped -> "Variação nova: o exercício anterior travou há 3 treinos."
+                sets > before -> "Coach: +${sets - before} série para destravar ${slot.muscle.label.lowercase()}."
+                sets < before -> "Coach: menos volume para ${slot.muscle.label.lowercase()} recuperar e voltar a evoluir."
+                else -> ""
+            }
             chosen += id
             val compound = ExerciseMeta.get(id)?.compound ?: ex.secondary.isNotEmpty()
             val warmups = when {
@@ -276,11 +306,11 @@ object DailyPlanner {
                 out.size == 1 && compound && slot.muscle != out.first().exercise.muscle -> 1
                 else -> 0
             }
-            out += PlannedExercise(ex, sets, warmups, p, Hypertrophy.nextLoad(ex, workouts, settings), reduced)
+            out += PlannedExercise(ex, sets, if (adapt.deload) warmups.coerceAtMost(1) else warmups, p, Hypertrophy.nextLoad(ex, workouts, settings), reduced, tag, note)
         }
         val working = out.sumOf { it.sets }
         val seconds = out.sumOf { pe -> pe.sets * (45 + pe.prescription.restSec) + pe.warmups * 90 } + 5 * 60
-        return DailyPlan(t, out, (seconds / 60.0).roundToInt(), working, score, false, t.subtitle)
+        return DailyPlan(t, out, (seconds / 60.0).roundToInt(), working, score, false, t.subtitle, adapt)
     }
 
     /** Monta o treino a partir do plano, com carga e repetições já preenchidas. */
@@ -298,7 +328,7 @@ object DailyPlanner {
                 sets = warm + work,
                 restSeconds = p.restSec,
                 repRange = "${p.repsLow}-${p.repsHigh}",
-                notes = if (pe.reduced) "Volume reduzido: músculo ainda se recuperando ou acima da meta da semana." else "",
+                notes = pe.note.ifBlank { if (pe.reduced) "Volume reduzido: músculo ainda se recuperando ou acima da meta da semana." else "" },
             )
         }
         return Workout(name = plan.title, routineId = plan.routineId, exercises = exercises)
