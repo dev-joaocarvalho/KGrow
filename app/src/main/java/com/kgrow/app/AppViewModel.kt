@@ -37,6 +37,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             settings.collect {
                 RestController.vibrate = it.vibrate
                 RestController.notificationsEnabled = it.restNotification
+                RestController.accent = AppIcon.accentOf(app, it).toInt()
             }
         }
         viewModelScope.launch {
@@ -324,10 +325,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val members = w.exercises.filter { it.supersetGroup == group }
             if (members.lastOrNull()?.id != ex.id) return
         }
-        if (s.autoStartRest) startRest(info?.name ?: "", restFor(ex.exerciseId, ex.restSeconds))
+        if (s.autoStartRest) RestController.start(info?.name ?: "", restFor(ex.exerciseId, ex.restSeconds), nextUp(exId))
     }
 
     fun startRest(name: String, seconds: Int) = RestController.start(name, seconds)
+
+    /** Texto da proxima serie pendente para a notificacao de descanso. */
+    private fun nextUp(fromExId: String): String {
+        val w = d.active ?: return ""
+        val start = w.exercises.indexOfFirst { it.id == fromExId }.coerceAtLeast(0)
+        val order = w.exercises.drop(start) + w.exercises.take(start)
+        for (ex in order) {
+            val idx = ex.sets.indexOfFirst { !it.done }
+            if (idx < 0) continue
+            val set = ex.sets[idx]
+            val name = exercise(ex.exerciseId)?.name ?: continue
+            val prev = previousSets(ex.exerciseId, d.workouts).getOrNull(idx)
+            val kg = set.weight ?: prev?.weight
+            val reps = set.reps ?: prev?.reps
+            val target = when {
+                kg != null && kg > 0 && reps != null -> " · ${s.fmtWeight(kg)} × $reps"
+                reps != null -> " · $reps reps"
+                else -> ""
+            }
+            return "Próxima: $name · série ${idx + 1} de ${ex.sets.size}$target"
+        }
+        return "Última série feita · finalize o treino"
+    }
 
     fun adjustRest(deltaSec: Int) = RestController.adjust(deltaSec)
 

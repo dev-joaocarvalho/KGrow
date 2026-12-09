@@ -219,7 +219,8 @@ private fun RestCard(r: RestTimer, now: Long, vm: AppViewModel) {
                 Column(Modifier.weight(1f)) {
                     Text("Descanso", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(fmtSeconds(kotlin.math.ceil(left).toInt()), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
-                    if (r.exerciseName.isNotBlank()) Text(r.exerciseName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    val sub = r.next.ifBlank { r.exerciseName }
+                    if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
                 FilledTonalButton(onClick = { vm.adjustRest(-15) }, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("−15") }
                 Spacer(Modifier.width(6.dp))
