@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.animation.core.spring
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Layers
@@ -66,8 +68,10 @@ fun TodayPlanCard(
     onStart: (DailyPlan) -> Unit,
     onFree: () -> Unit,
     onOpenExercise: (String) -> Unit,
+    personal: List<String> = emptyList(),
 ) {
     if (plans.isEmpty()) return
+    var expanded by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable(plans.first().template) { mutableStateOf(plans.first().template.name) }
     val plan = plans.firstOrNull { it.template.name == selected } ?: plans.first()
     val rest = plan.restRecommended && plan == plans.first()
@@ -114,6 +118,7 @@ fun TodayPlanCard(
                                 Text(
                                     if (plan.template == t) plan.reason else t.subtitle,
                                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = if (expanded) 6 else 2, overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -133,6 +138,44 @@ fun TodayPlanCard(
                     )
                 }
 
+                Spacer(Modifier.height(16.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(58.dp).pressScale().clip(RoundedCornerShape(18.dp))
+                        .background(
+                            if (rest) Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.surfaceContainerHighest))
+                            else Brush.horizontalGradient(listOf(primary, lerp(primary, VShapeColor, 0.35f))),
+                        )
+                        .clickable { onStart(plan) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val fg = if (rest) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (rest) Icons.Outlined.Bedtime else Icons.Default.PlayArrow, null, tint = fg)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (rest) "Treinar mesmo assim" else "Começar treino", fontWeight = FontWeight.ExtraBold, color = fg, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+
+                // Detalhes recolhidos: a tela inicial mostra só o essencial
+                Spacer(Modifier.height(6.dp))
+                val rot by androidx.compose.animation.core.animateFloatAsState(if (expanded) 180f else 0f, label = "seta")
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { expanded = !expanded }.padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        if (expanded) "Esconder detalhes" else "Ver os ${plan.exercises.size} exercícios e ajustes",
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(18.dp).graphicsLayer { rotationZ = rot }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    expanded,
+                    enter = androidx.compose.animation.expandVertically(spring(dampingRatio = 0.85f, stiffness = 380f)) + fadeIn(tween(220, 60)),
+                    exit = androidx.compose.animation.shrinkVertically(spring(dampingRatio = 1f, stiffness = 500f)) + fadeOut(tween(120)),
+                ) {
+                Column {
                 Spacer(Modifier.height(12.dp))
                 // Músculos do dia com a recuperação de cada um
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -172,22 +215,15 @@ fun TodayPlanCard(
                         p.exercises.forEachIndexed { i, pe -> Box(Modifier.popIn(delayMs = i * 45)) { PlanRow(i + 1, pe, settings) { onOpenExercise(pe.exercise.id) } } }
                     }
                 }
-
-                Spacer(Modifier.height(16.dp))
-                Box(
-                    Modifier.fillMaxWidth().height(58.dp).pressScale().clip(RoundedCornerShape(18.dp))
-                        .background(
-                            if (rest) Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.surfaceContainerHighest))
-                            else Brush.horizontalGradient(listOf(primary, lerp(primary, VShapeColor, 0.35f))),
-                        )
-                        .clickable { onStart(plan) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val fg = if (rest) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (rest) Icons.Outlined.Bedtime else Icons.Default.PlayArrow, null, tint = fg)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (rest) "Treinar mesmo assim" else "Começar treino", fontWeight = FontWeight.ExtraBold, color = fg, style = MaterialTheme.typography.titleMedium)
+                if (personal.isNotEmpty()) {
+                    Spacer(Modifier.height(14.dp))
+                    Text("AJUSTADO PARA VOCÊ", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.sp)
+                    personal.forEach { line ->
+                        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(VShapeColor))
+                            Spacer(Modifier.width(8.dp))
+                            Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
 
@@ -217,6 +253,8 @@ fun TodayPlanCard(
                 }
                 TextButton(onClick = onFree, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
                     Text("Prefiro um treino livre", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                }
                 }
             }
         }

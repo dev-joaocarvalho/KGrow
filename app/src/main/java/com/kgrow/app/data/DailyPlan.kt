@@ -38,7 +38,7 @@ object Recovery {
         else -> 48.0
     }
 
-    fun compute(workouts: List<Workout>, resolve: (String) -> Exercise?, now: Long = System.currentTimeMillis()): Map<MuscleGroup, MuscleRecovery> {
+    fun compute(workouts: List<Workout>, resolve: (String) -> Exercise?, now: Long = System.currentTimeMillis(), factor: Double = 1.0): Map<MuscleGroup, MuscleRecovery> {
         val since = now - 6L * 24 * 3600 * 1000
         val recent = workouts.filter { it.startedAt >= since }
         val result = mutableMapOf<MuscleGroup, MuscleRecovery>()
@@ -56,7 +56,7 @@ object Recovery {
             }
             sets.forEach { (m, n) ->
                 if (n < 1) return@forEach
-                val hours = baseHours(m) * sqrt(n / 6.0).coerceIn(0.55, 1.35)
+                val hours = baseHours(m) * factor * sqrt(n / 6.0).coerceIn(0.55, 1.35)
                 val readyAt = end + (hours * 3600 * 1000).toLong()
                 val pct = ((now - end) / (hours * 3600 * 1000)).coerceIn(0.0, 1.0)
                 val cur = worst[m]
@@ -87,6 +87,7 @@ enum class DayTemplate(val title: String, val subtitle: String, val focus: List<
     LEGS("Pernas e abdômen", "Base forte e cintura firme", listOf(MuscleGroup.QUADS, MuscleGroup.HAMSTRINGS, MuscleGroup.CALVES, MuscleGroup.ABS)),
     DELTS_ARMS("Ombros e braços", "Especialização em V: deltoides 3D e braços", listOf(MuscleGroup.SHOULDERS, MuscleGroup.BICEPS, MuscleGroup.TRICEPS)),
     UPPER("Superior em V", "Costas, peito e ombros no mesmo dia", listOf(MuscleGroup.BACK, MuscleGroup.CHEST, MuscleGroup.SHOULDERS)),
+    GLUTES_LEGS("Glúteos e posterior", "Glúteos e posterior de coxa com prioridade", listOf(MuscleGroup.GLUTES, MuscleGroup.HAMSTRINGS, MuscleGroup.QUADS)),
 }
 
 data class PlannedExercise(
@@ -164,6 +165,15 @@ object DailyPlanner {
             Slot(MuscleGroup.BICEPS, listOf("hammer_curl", "cable_curl", "ez_curl")),
             Slot(MuscleGroup.TRICEPS, TRI_PUSHDOWN),
         )
+        DayTemplate.GLUTES_LEGS -> listOf(
+            Slot(MuscleGroup.GLUTES, listOf("hip_thrust", "glute_bridge_bb", "glute_bridge")),
+            Slot(MuscleGroup.HAMSTRINGS, listOf("rdl", "rdl_db", "stiff_bb")),
+            Slot(MuscleGroup.QUADS, listOf("bulgarian_split", "walking_lunge", "lunge", "leg_press")),
+            Slot(MuscleGroup.GLUTES, listOf("abductor", "glute_kickback")),
+            Slot(MuscleGroup.HAMSTRINGS, listOf("leg_curl_seated", "leg_curl_lying")),
+            Slot(MuscleGroup.GLUTES, listOf("cable_pull_through", "glute_kickback", "back_extension"), core = false),
+            Slot(MuscleGroup.ABS, listOf("cable_crunch", "ab_machine"), core = false),
+        )
         DayTemplate.UPPER -> listOf(
             Slot(MuscleGroup.BACK, VERTICAL),
             Slot(MuscleGroup.CHEST, INCLINE),
@@ -180,16 +190,6 @@ object DailyPlanner {
     fun family(id: String): List<String> =
         DayTemplate.entries.flatMap { slots(it) }.filter { id in it.candidates }.flatMap { it.candidates }.distinct()
 
-    /** Peso de cada músculo na escolha do dia: dorsal e ombros contam mais para o V. */
-    private fun weight(m: MuscleGroup) = when (m) {
-        MuscleGroup.BACK, MuscleGroup.SHOULDERS -> 1.4
-        MuscleGroup.CHEST, MuscleGroup.QUADS -> 1.0
-        MuscleGroup.HAMSTRINGS -> 0.8
-        MuscleGroup.BICEPS, MuscleGroup.TRICEPS -> 0.7
-        MuscleGroup.CALVES -> 0.5
-        MuscleGroup.ABS -> 0.4
-        else -> 0.5
-    }
 
     /** Planos para hoje, do mais indicado para o menos indicado. */
     fun plans(
@@ -204,7 +204,7 @@ object DailyPlanner {
         val byId = all.associateBy { it.id }
         val resolve: (String) -> Exercise? = { byId[it] }
         val adapt = adaptation ?: Adaptive.analyze(workouts, byId, body, now)
-        val recovery = Recovery.compute(workouts, resolve, now)
+        val recovery = Recovery.compute(workouts, resolve, now, settings.recoveryFactor())
         val since = now - 7L * 24 * 3600 * 1000
         val weekSets = muscleSets(workouts.filter { it.startedAt >= since }, resolve)
         val lastTemplate = workouts.maxByOrNull { it.startedAt }?.routineId?.removePrefix("auto:")
@@ -213,7 +213,12 @@ object DailyPlanner {
 
         val templates = DayTemplate.entries.filter { t ->
             // Com poucos dias na semana, o treino de superior completo rende mais.
-            t != DayTemplate.UPPER || settings.weeklyGoal <= 3 || workouts.none { it.startedAt >= since }
+            (t != DayTemplate.UPPER || settings.weeklyGoal <= 3 || workouts.none { it.startedAt >= since }) &&
+                when (settings.focus) {
+                    TrainingFocus.V_SHAPE -> t != DayTemplate.GLUTES_LEGS
+                    TrainingFocus.GLUTES -> t != DayTemplate.DELTS_ARMS
+                    TrainingFocus.BALANCED -> t != DayTemplate.DELTS_ARMS && t != DayTemplate.GLUTES_LEGS
+                }
         }
         return templates.map { t ->
             val main = slots(t).filter { it.core }.map { it.muscle }.distinct()
@@ -225,14 +230,14 @@ object DailyPlanner {
                 val mid = (target.first + target.last) / 2.0
                 val need = ((mid - (weekSets[m] ?: 0.0)) / mid).coerceIn(0.15, 1.0)
                 val readiness = if (r < 0.5) r * 0.3 else r
-                val w = weight(m) * (adapt.priorityBoost[m] ?: 1.0)
+                val w = settings.muscleWeight(m) * (if (settings.focus == TrainingFocus.V_SHAPE) adapt.priorityBoost[m] ?: 1.0 else 1.0)
                 score += w * readiness * (0.45 + 0.55 * need)
-                wsum += weight(m)
+                wsum += settings.muscleWeight(m)
             }
             score /= wsum
             if (t.name == lastTemplate) score *= 0.55
             if (t == DayTemplate.DELTS_ARMS) score *= 0.9
-            build(t, recovery, weekSets, byId, used, workouts, settings, score, adapt)
+            build(t, recovery, weekSets, byId, used, workouts, settings, score, adapt, body)
         }.sortedByDescending { it.score }.let { list ->
             val best = list.firstOrNull() ?: return@let list
             val avgReady = best.template.focus.map { recovery[it]?.percent ?: 1f }.average()
@@ -265,14 +270,19 @@ object DailyPlanner {
         settings: Settings,
         score: Double,
         adapt: Adaptation,
+        body: List<BodyEntry> = emptyList(),
     ): DailyPlan {
         val chosen = mutableSetOf<String>()
+        val avoidHard = settings.avoidHardBodyweight(body)
+        val coreFlags = mutableListOf<Boolean>()
         val seenMuscles = mutableSetOf<MuscleGroup>()
         val out = mutableListOf<PlannedExercise>()
         slots(t).forEach { slot ->
             val r = rec[slot.muscle]?.percent ?: 1f
             if (r < 0.5f && !slot.core) return@forEach
+            if (!slot.core && settings.experience == Experience.BEGINNER) return@forEach
             var options = slot.candidates.filter { it in byId && it !in chosen && settings.canDo(byId.getValue(it)) }
+            if (avoidHard) options = options.filter { it !in HARD_BODYWEIGHT }.ifEmpty { options }
             var noEquipment = false
             if (options.isEmpty()) {
                 // A academia não tem nenhum aparelho previsto: usa o melhor substituto do mesmo movimento
@@ -305,6 +315,11 @@ object DailyPlanner {
             if (target != null && (week[slot.muscle] ?: 0.0) > target.last) { sets = (sets - 1).coerceAtLeast(2); reduced = true }
             val before = sets
             sets = Adaptive.adjustSets(sets, slot.muscle, adapt, slot.muscle !in seenMuscles)
+            if (!adapt.deload) when (settings.experience) {
+                Experience.BEGINNER -> sets = (sets - 1).coerceAtLeast(2)
+                Experience.ADVANCED -> if (slot.muscle in settings.focus.priority && slot.muscle !in seenMuscles) sets++
+                Experience.INTERMEDIATE -> {}
+            }
             seenMuscles += slot.muscle
             val tag = when {
                 adapt.deload -> "deload"
@@ -332,6 +347,17 @@ object DailyPlanner {
                 else -> 0
             }
             out += PlannedExercise(ex, sets, if (adapt.deload) warmups.coerceAtMost(1) else warmups, p, Hypertrophy.nextLoad(ex, workouts, settings), reduced, tag, note)
+            coreFlags += slot.core
+        }
+        fun secs(pe: PlannedExercise) = pe.sets * (45 + pe.prescription.restSec) + pe.warmups * 90
+        val limit = settings.sessionMinutes * 60 - 5 * 60
+        while (out.sumOf { secs(it) } > limit && out.size > 3) {
+            val i = coreFlags.lastIndexOf(false).takeIf { it >= 0 } ?: out.lastIndex
+            out.removeAt(i); coreFlags.removeAt(i)
+        }
+        while (out.sumOf { secs(it) } > limit) {
+            val i = out.indices.lastOrNull { out[it].sets > 2 } ?: break
+            out[i] = out[i].copy(sets = out[i].sets - 1)
         }
         val working = out.sumOf { it.sets }
         val seconds = out.sumOf { pe -> pe.sets * (45 + pe.prescription.restSec) + pe.warmups * 90 } + 5 * 60

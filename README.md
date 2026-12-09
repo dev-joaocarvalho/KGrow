@@ -40,6 +40,7 @@
     <td align="center"><img src="docs/screenshots/10-personal.png" width="200" alt="Personal"><br><sub><b>Semana planejada e troca inteligente</b></sub></td>
     <td align="center"><img src="docs/screenshots/09-academia.png" width="200" alt="Minha academia"><br><sub><b>Minha academia</b></sub></td>
     <td align="center"><img src="docs/screenshots/11-nutricao.png" width="200" alt="Nutrição"><br><sub><b>Metas de nutrição</b></sub></td>
+    <td align="center"><img src="docs/screenshots/12-boas-vindas.png" width="200" alt="Primeiro acesso"><br><sub><b>Primeiro acesso guiado</b></sub></td>
   </tr>
 </table>
 
@@ -52,6 +53,7 @@
 - **Próxima série guiada:** durante o treino, uma faixa mostra sempre o que fazer agora, com carga e faixa de repetições.
 - **Treino perfeito do dia:** o cartão principal mostra prontidão dos músculos, duração, séries e nota de estímulo, e escolhe sempre os exercícios com maior potencial de hipertrofia disponíveis.
 - **Metas de nutrição:** calorias, proteína, carboidrato, gordura, fibras e água calculadas por sexo, idade, altura, peso, atividade e objetivo (bulking, cutting, recomposição ou manutenção). Com 2 semanas de pesagens, o coach ajusta as calorias pelo seu ritmo real de peso.
+- **Treino feito para você:** sexo, idade, altura, peso, nível (iniciante a avançado), foco (shape em V, glúteos e pernas ou equilibrado) e tempo por treino mudam volume, recuperação, escolha de exercícios e duração.
 
 ### 🧠 Coach adaptativo
 A cada treino registrado o app recalcula o plano usando os seus próprios dados:

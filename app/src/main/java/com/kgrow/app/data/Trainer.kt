@@ -123,7 +123,7 @@ object WeekPlanner {
             val best = if (i == 0) options.firstOrNull()
             else options.firstOrNull { it.template !in usedTemplates.takeLast(2) && it.template !in usedTemplates.takeLast(3).filter { t -> t == DayTemplate.LEGS } }
                 ?: options.firstOrNull()
-            val ready = best != null && best.template.focus.map { m -> readiness(simulated, all, m, at) }.average() >= 0.75
+            val ready = best != null && best.template.focus.map { m -> readiness(simulated, all, m, at, settings.recoveryFactor()) }.average() >= 0.75
             val mustTrain = needed >= daysLeft && needed > 0
             val train = when {
                 best == null -> false
@@ -165,9 +165,9 @@ object WeekPlanner {
         return out
     }
 
-    private fun readiness(workouts: List<Workout>, all: List<Exercise>, m: MuscleGroup, at: Long): Double {
+    private fun readiness(workouts: List<Workout>, all: List<Exercise>, m: MuscleGroup, at: Long, factor: Double): Double {
         val byId = all.associateBy { it.id }
-        return (Recovery.compute(workouts, { byId[it] }, at)[m]?.percent ?: 1f).toDouble()
+        return (Recovery.compute(workouts, { byId[it] }, at, factor)[m]?.percent ?: 1f).toDouble()
     }
 
     private fun consecutiveDaysBefore(workouts: List<Workout>, today: LocalDate): Int {

@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -155,5 +157,24 @@ class ScreenshotTest {
         }
         rule.mainClock.advanceTimeBy(2500)
         rule.onRoot().captureRoboImage(File(out, "10-personal.png").path)
+    }
+
+    /** Primeiro acesso em etapas. */
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    @Test
+    fun onboarding() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = AppViewModel(app)
+        vm.repo.updateSettings { it.copy(onboarded = false) }
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            val settings by vm.settings.collectAsStateWithLifecycle()
+            KGrowTheme(settings) { KGrowApp(vm) }
+        }
+        rule.mainClock.advanceTimeBy(2500)
+        com.github.takahirom.roborazzi.captureScreenRoboImage(File(out, "12-boas-vindas.png").path)
+        rule.onNodeWithText("Montar meu plano").performClick()
+        rule.mainClock.advanceTimeBy(2500)
+        com.github.takahirom.roborazzi.captureScreenRoboImage(File(out, "13-objetivo.png").path)
     }
 }

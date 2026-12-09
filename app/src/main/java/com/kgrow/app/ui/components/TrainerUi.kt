@@ -92,13 +92,12 @@ fun WeekPlanCard(days: List<PlannedDay>, onOpenToday: (() -> Unit)? = null) {
             style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
             color = if (day.rest) AlmostYellow else MaterialTheme.colorScheme.onSurface,
         )
-        Text(day.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(day.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         day.plan?.let { p ->
-            Spacer(Modifier.height(4.dp))
             Text(
-                p.exercises.joinToString(" · ") { it.exercise.name },
+                "${p.exercises.size} exercícios · ${DailyPlanner.minutesLabel(p.minutes)}",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp),
             )
         }
         if (onOpenToday != null && selected == 0 && !day.rest) {

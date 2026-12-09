@@ -334,39 +334,3 @@ fun HueColorDialog(initial: Color, onPick: (Long) -> Unit, onDismiss: () -> Unit
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun OnboardingDialog(vm: AppViewModel) {
-    val s by vm.settings.collectAsStateWithLifecycle()
-    var name by remember { mutableStateOf("") }
-    Dialog(onDismissRequest = {}) {
-        Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Bem-vindo ao KGrow", style = MaterialTheme.typography.headlineSmall)
-                Text("Já vem configurado para quem treina natural e busca o shape em V: todo dia o app monta o treino ideal com os músculos que estão recuperados, com séries, carga e descanso certos.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(name, { name = it }, label = { Text("Como podemos te chamar?") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Text("Unidade", style = MaterialTheme.typography.titleSmall)
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    WeightUnit.entries.forEachIndexed { i, u ->
-                        SegmentedButton(s.unit == u, { vm.updateSettings { it.copy(unit = u) } }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(u.label) }
-                    }
-                }
-                Text("Quantos dias por semana você treina?", style = MaterialTheme.typography.titleSmall)
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    listOf(3, 4, 5, 6).forEachIndexed { i, n ->
-                        SegmentedButton(s.weeklyGoal == n, { vm.updateSettings { it.copy(weeklyGoal = n) } }, SegmentedButtonDefaults.itemShape(i, 4)) { Text("$n") }
-                    }
-                }
-                Text("Cor de destaque", style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AccentPresets.forEach { c -> ColorDot(Color(c), s.accent == c, 32.dp) { vm.updateSettings { it.copy(accent = c) } } }
-                }
-                Button(
-                    onClick = { vm.updateSettings { it.copy(userName = name.trim(), onboarded = true) } },
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                ) { Text("Começar") }
-            }
-        }
-    }
-}

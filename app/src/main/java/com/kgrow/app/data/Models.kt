@@ -240,6 +240,10 @@ data class Settings(
     val profileWeightKg: Double? = null,
     val activity: ActivityLevel = ActivityLevel.LIGHT,
     val goal: BodyGoal = BodyGoal.RECOMP,
+    // Perfil de treino
+    val experience: Experience = Experience.INTERMEDIATE,
+    val focus: TrainingFocus = TrainingFocus.V_SHAPE,
+    val sessionMinutes: Int = 75,
 )
 
 const val LB_PER_KG = 2.20462262

@@ -1,5 +1,10 @@
 package com.kgrow.app.ui.screens
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -38,14 +43,14 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
     val streak = remember(workouts, settings.weekStartsMonday) { weekStreak(workouts, settings) }
     val weekVolume = thisWeek.sumOf { it.volume(settings.countWarmupInVolume) }
     val allExercises = remember(data.customExercises) { vm.allExercises(data) }
-    val recovery = remember(workouts, allExercises) {
+    val recovery = remember(workouts, allExercises, settings) {
         val byId = allExercises.associateBy { it.id }
-        Recovery.compute(workouts, { byId[it] })
+        Recovery.compute(workouts, { byId[it] }, factor = settings.recoveryFactor())
     }
-    val plans = remember(workouts, data.body, allExercises, settings.weeklyGoal, settings.unit, settings.weightStep, settings.gymEquipment, settings.unavailableExercises) {
+    val plans = remember(workouts, data.body, allExercises, settings) {
         DailyPlanner.plans(workouts, allExercises, settings, body = data.body)
     }
-    val week = remember(workouts, data.body, allExercises, settings.weeklyGoal, settings.weekStartsMonday, settings.gymEquipment, settings.unavailableExercises) {
+    val week = remember(workouts, data.body, allExercises, settings) {
         WeekPlanner.plan(workouts, allExercises, settings, data.body)
     }
 
@@ -91,6 +96,7 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
                         onStart = { vm.startPlan(it); nav.navigate(Routes.WORKOUT) },
                         onFree = { vm.startEmptyWorkout(); nav.navigate(Routes.WORKOUT) },
                         onOpenExercise = { nav.navigate(Routes.exercise(it)) },
+                        personal = remember(settings, data.body) { settings.profileSummary(data.body) },
                     )
                 }
             }
@@ -98,100 +104,78 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
             if (!settings.gymConfigured) item { GymSetupCard { nav.navigate(Routes.GYM) } }
             if (data.active == null) item { WeekPlanCard(week) }
 
-            if (settings.homeShowRecovery) item {
-                RecoveryCard(recovery) { nav.navigate(Routes.HYPERTROPHY) }
+            // Resumo do dia em blocos compactos
+            item {
+                val water = remember(data.water) { data.waterToday().sumOf { it.ml } }
+                val waterGoal = settings.waterGoalMl.coerceAtLeast(250)
+                val macros = remember(settings, data.body) { Nutrition.targets(settings, data.body) }
+                val lastWeight = data.body.lastOrNull { it.weightKg != null }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        QuickTile(
+                            Icons.Outlined.Flag, "Semana", "${thisWeek.size}/${settings.weeklyGoal}",
+                            if (streak > 0) "$streak ${if (streak == 1) "semana" else "semanas"} seguidas" else "treinos",
+                            thisWeek.size / settings.weeklyGoal.coerceAtLeast(1).toFloat(), MaterialTheme.colorScheme.primary, Modifier.weight(1f),
+                        ) { nav.navigate(Routes.HISTORY) }
+                        QuickTile(
+                            Icons.Outlined.WaterDrop, "Água", fmtWater(water), "de ${fmtWater(waterGoal)}",
+                            water / waterGoal.toFloat(), WaterBlue, Modifier.weight(1f),
+                            action = "+${settings.waterCups.firstOrNull() ?: 250}" to { vm.addWater(settings.waterCups.firstOrNull() ?: 250) },
+                        ) { nav.navigate(Routes.WATER) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        QuickTile(
+                            Icons.Outlined.Restaurant, "Nutrição", macros?.let { "${it.kcal} kcal" } ?: "Configurar",
+                            macros?.let { "P ${it.proteinG} · C ${it.carbsG} · G ${it.fatG}" } ?: settings.goal.label,
+                            null, ProteinColor, Modifier.weight(1f),
+                        ) { nav.navigate(Routes.NUTRITION) }
+                        QuickTile(
+                            Icons.Outlined.MonitorWeight, "Peso", lastWeight?.let { settings.fmtWeight(it.weightKg!!) } ?: "Registrar",
+                            lastWeight?.let { fmtShort(it.date) } ?: "peso e medidas",
+                            null, VShapeColor, Modifier.weight(1f),
+                        ) { nav.navigate(Routes.BODY) }
+                    }
+                }
             }
 
-            // Meta semanal
+            // Análises ficam recolhidas para a tela não ficar poluída
             item {
-                AppCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ProgressRing(thisWeek.size / settings.weeklyGoal.coerceAtLeast(1).toFloat(), Modifier.size(92.dp)) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("${thisWeek.size}", style = MaterialTheme.typography.headlineMedium)
-                                Text("de ${settings.weeklyGoal}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                var open by rememberSaveable { mutableStateOf(false) }
+                val rot by animateFloatAsState(if (open) 180f else 0f, label = "seta")
+                Column(Modifier.animateContentSize(spring(dampingRatio = 0.85f, stiffness = 380f))) {
+                    Row(
+                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).clickable { open = !open }.padding(vertical = 10.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Análises", style = MaterialTheme.typography.titleMedium)
+                            Text("Recuperação, volume por músculo e frequência", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(Icons.Default.KeyboardArrowDown, null, Modifier.graphicsLayer { rotationZ = rot })
+                    }
+                    if (open) Column(verticalArrangement = Arrangement.spacedBy(sp.gap)) {
+                        if (settings.homeShowRecovery) RecoveryCard(recovery) { nav.navigate(Routes.HYPERTROPHY) }
+                        if (settings.homeShowMuscles) WeeklyVolumeCard(workouts, { vm.exercise(it, data) }) { nav.navigate(Routes.HYPERTROPHY) }
+                        if (settings.homeShowWeekChart) {
+                            val weeks = remember(workouts, weekStart) {
+                                (7 downTo 0).map { i ->
+                                    val ws = weekStart.minusWeeks(i.toLong())
+                                    val count = workouts.count { val d = it.startedAt.toLocalDate(); !d.isBefore(ws) && d.isBefore(ws.plusWeeks(1)) }
+                                    (if (i == 0) "Atual" else ws.dayOfMonth.toString() + "/" + ws.monthValue) to count.toDouble()
+                                }
+                            }
+                            AppCard {
+                                Text("Treinos por semana", style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.height(12.dp))
+                                BarChart(weeks, goal = settings.weeklyGoal.toDouble())
                             }
                         }
-                        Spacer(Modifier.width(18.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Meta da semana", style = MaterialTheme.typography.titleMedium)
-                            MiniStat(Icons.Outlined.LocalFireDepartment, "Sequência", "$streak ${if (streak == 1) "semana" else "semanas"}")
+                        AppCard {
+                            Text("Esta semana", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(8.dp))
                             MiniStat(Icons.Outlined.FitnessCenter, "Volume", settings.fmtVolume(weekVolume))
                             MiniStat(Icons.Outlined.Timer, "Tempo", fmtDurationShort(thisWeek.sumOf { it.durationMillis() }))
                         }
-                    }
-                }
-            }
-
-            item {
-                val macros = remember(settings, data.body) { Nutrition.targets(settings, data.body) }
-                NutritionCard(macros, settings.goal, Nutrition.missing(settings, data.body)) { nav.navigate(Routes.NUTRITION) }
-            }
-
-            if (settings.homeShowWater) item {
-                val water = remember(data.water) { data.waterToday().sumOf { it.ml } }
-                val goal = settings.waterGoalMl.coerceAtLeast(250)
-                AppCard(onClick = { nav.navigate(Routes.WATER) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        WaterGlass(water / goal.toFloat(), Modifier.width(40.dp).height(54.dp), corner = 12.dp)
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Água", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                if (water >= goal) "${fmtWater(water)} · meta batida" else "${fmtWater(water)} de ${fmtWater(goal)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (water >= goal) WaterBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        settings.waterCups.take(2).forEach { ml ->
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                if (ml >= 1000) "+${fmtWater(ml)}" else "+$ml",
-                                color = WaterBlue, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(WaterBlue.copy(alpha = 0.15f))
-                                    .clickable { vm.addWater(ml) }
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (settings.homeShowWeekChart) item {
-                val weeks = remember(workouts, weekStart) {
-                    (7 downTo 0).map { i ->
-                        val ws = weekStart.minusWeeks(i.toLong())
-                        val count = workouts.count { val d = it.startedAt.toLocalDate(); !d.isBefore(ws) && d.isBefore(ws.plusWeeks(1)) }
-                        (if (i == 0) "Atual" else ws.dayOfMonth.toString() + "/" + ws.monthValue) to count.toDouble()
-                    }
-                }
-                AppCard {
-                    Text("Treinos por semana", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(12.dp))
-                    BarChart(weeks, goal = settings.weeklyGoal.toDouble())
-                }
-            }
-
-            if (settings.homeShowMuscles) item {
-                WeeklyVolumeCard(workouts, { vm.exercise(it, data) }) { nav.navigate(Routes.HYPERTROPHY) }
-            }
-
-            if (settings.homeShowBody) item {
-                val last = data.body.lastOrNull { it.weightKg != null }
-                AppCard(onClick = { nav.navigate(Routes.BODY) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconBadge(Icons.Outlined.MonitorWeight)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Peso corporal", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                last?.let { "${settings.fmtWeight(it.weightKg!!)} · ${fmtShort(it.date)}" } ?: "Registre seu peso e medidas",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -202,7 +186,7 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
                         if (workouts.isNotEmpty()) TextButton(onClick = { nav.navigate(Routes.HISTORY) }) { Text("Ver tudo") }
                     }
                 }
-                val recent = workouts.sortedByDescending { it.startedAt }.take(3)
+                val recent = workouts.sortedByDescending { it.startedAt }.take(2)
                 if (recent.isEmpty()) item {
                     AppCard { EmptyState(Icons.Outlined.History, "Nenhum treino ainda", "Seus treinos concluídos aparecem aqui.") }
                 }
@@ -267,5 +251,45 @@ fun InlineStat(icon: androidx.compose.ui.graphics.vector.ImageVector, text: Stri
         Icon(icon, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(4.dp))
         Text(text, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/** Bloco compacto da tela inicial: um número principal, contexto e, opcionalmente, progresso e uma ação rápida. */
+@Composable
+private fun QuickTile(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: String,
+    sub: String,
+    progress: Float?,
+    color: androidx.compose.ui.graphics.Color,
+    modifier: Modifier,
+    action: Pair<String, () -> Unit>? = null,
+    onClick: () -> Unit,
+) {
+    AppCard(onClick = onClick, modifier = modifier, padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(30.dp).clip(CircleShape).background(color.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(16.dp), tint = color)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1)
+            action?.let { (text, run) ->
+                Text(
+                    text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = color,
+                    modifier = Modifier.clip(CircleShape).background(color.copy(alpha = 0.15f)).clickable(onClick = run).padding(horizontal = 9.dp, vertical = 5.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        AnimatedText(value, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold))
+        Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        if (progress != null) {
+            Spacer(Modifier.height(8.dp))
+            val p by animateFloatAsState(progress.coerceIn(0f, 1f), spring(dampingRatio = 0.8f, stiffness = 120f), label = "p")
+            Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(color.copy(alpha = 0.15f))) {
+                Box(Modifier.fillMaxWidth(p).fillMaxHeight().clip(CircleShape).background(color))
+            }
+        }
     }
 }
