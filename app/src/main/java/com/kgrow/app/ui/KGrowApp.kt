@@ -41,6 +41,8 @@ import com.kgrow.app.ui.components.*
 import com.kgrow.app.ui.theme.LocalAmoled
 import androidx.compose.foundation.border
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 
 object Routes {
     const val HOME = "home"
@@ -181,42 +183,98 @@ private fun FloatingNavBar(route: String?, backdrop: Backdrop, onSelect: (String
         ) {
             Box(Modifier.matchParentSize().backdropBlur(backdrop, CircleShape))
             Box(Modifier.matchParentSize().background(glassTint).background(glassSheen()).frostGrain())
-            Row(
-                Modifier.fillMaxWidth().height(62.dp).padding(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                tabs.forEach { t ->
-                    val sel = route == t.route
-                    val weight by animateFloatAsState(if (sel) 1.9f else 1f, spring(dampingRatio = 0.75f, stiffness = 500f), label = "w")
-                    val bg by animateColorAsState(if (sel) primary.copy(alpha = 0.16f) else Color.Transparent, label = "bg")
-                    val tint by animateColorAsState(if (sel) primary else MaterialTheme.colorScheme.onSurfaceVariant, label = "tint")
-                    val pop = remember { androidx.compose.animation.core.Animatable(1f) }
-                    LaunchedEffect(sel) {
-                        if (sel) {
-                            pop.snapTo(0.7f)
-                            pop.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 420f))
+            PillTabs(route, primary, onSelect)
+        }
+    }
+}
+
+/**
+ * Abas do menu pilula. A bolha de destaque desliza ate a aba tocada como um liquido:
+ * a borda da frente corre na frente e a de tras alcanca depois, entao ela estica no
+ * caminho, achata um pouco e volta ao formato com um leve quique.
+ */
+@Composable
+private fun PillTabs(route: String?, primary: Color, onSelect: (String) -> Unit) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val idx = tabs.indexOfFirst { it.route == route }
+    // Ultima aba ocupada, guardada sem disparar recomposicao; a direcao fica fixa por destino
+    val lastTab = remember { intArrayOf(idx.coerceAtLeast(0)) }
+    val target = if (idx >= 0) idx else lastTab[0]
+    val toRight = remember(target) { (target >= lastTab[0]).also { lastTab[0] = target } }
+    val lead = spring<Float>(dampingRatio = 0.62f, stiffness = 520f)
+    val tail = spring<Float>(dampingRatio = 0.8f, stiffness = 170f)
+    val left by animateFloatAsState(target.toFloat(), if (toRight) tail else lead, label = "left")
+    val right by animateFloatAsState(target + 1f, if (toRight) lead else tail, label = "right")
+    val shown by animateFloatAsState(if (idx >= 0) 1f else 0f, tween(180), label = "shown")
+
+    BoxWithConstraints(Modifier.fillMaxWidth().height(62.dp).padding(6.dp)) {
+        val tabW = maxWidth / tabs.size
+        val stretch = (right - left).coerceAtLeast(1f)
+        Box(
+            Modifier
+                .offset(x = tabW * left)
+                .width(tabW * (right - left))
+                .fillMaxHeight()
+                .graphicsLayer {
+                    // Quanto mais estica, mais achata: da a sensacao de massa em movimento
+                    scaleY = 1f - ((stretch - 1f) * 0.14f).coerceAtMost(0.22f)
+                    alpha = shown
+                }
+                .clip(CircleShape)
+                .background(Brush.verticalGradient(listOf(primary.copy(alpha = 0.26f), primary.copy(alpha = 0.14f))))
+                .border(1.dp, primary.copy(alpha = 0.45f), CircleShape),
+        )
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            tabs.forEachIndexed { i, t ->
+                val sel = i == idx
+                val tint by animateColorAsState(if (sel) primary else MaterialTheme.colorScheme.onSurfaceVariant, tween(220), label = "tint")
+                val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val pressed by press.collectIsPressedAsState()
+                val squeeze by animateFloatAsState(if (pressed) 0.86f else 1f, spring(dampingRatio = 0.5f, stiffness = 700f), label = "squeeze")
+                val pop = remember { androidx.compose.animation.core.Animatable(1f) }
+                val lift = remember { androidx.compose.animation.core.Animatable(0f) }
+                LaunchedEffect(sel) {
+                    if (sel) {
+                        launch {
+                            pop.snapTo(0.6f)
+                            pop.animateTo(1.12f, spring(dampingRatio = 0.4f, stiffness = 380f))
                         }
+                        lift.animateTo(-3f, spring(dampingRatio = 0.45f, stiffness = 420f))
+                    } else {
+                        launch { pop.animateTo(1f, spring(stiffness = 400f)) }
+                        lift.animateTo(0f, spring(stiffness = 400f))
                     }
-                    Box(
-                        Modifier
-                            .weight(weight)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(bg)
-                            .clickable { onSelect(t.route) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                if (sel) t.selectedIcon else t.icon, t.label, tint = tint,
-                                modifier = Modifier.size(24.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value },
+                }
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .clickable(interactionSource = press, indication = null) {
+                            if (!sel) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            onSelect(t.route)
+                        }
+                        .graphicsLayer { scaleX = squeeze; scaleY = squeeze },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            if (sel) t.selectedIcon else t.icon, t.label, tint = tint,
+                            modifier = Modifier.size(24.dp).graphicsLayer {
+                                scaleX = pop.value; scaleY = pop.value
+                                translationY = lift.value.dp.toPx()
+                            },
+                        )
+                        AnimatedVisibility(
+                            sel,
+                            enter = fadeIn(tween(220, delayMillis = 60)) + expandVertically(spring(dampingRatio = 0.7f, stiffness = 500f)) +
+                                slideInVertically(spring(dampingRatio = 0.6f, stiffness = 500f)) { it / 2 },
+                            exit = fadeOut(tween(120)) + shrinkVertically(tween(180)),
+                        ) {
+                            Text(
+                                t.label, color = tint, fontWeight = FontWeight.Bold, maxLines = 1,
+                                style = MaterialTheme.typography.labelSmall,
                             )
-                            AnimatedVisibility(sel, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
-                                Text(
-                                    t.label, color = tint, fontWeight = FontWeight.Bold, maxLines = 1,
-                                    style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 8.dp),
-                                )
-                            }
                         }
                     }
                 }
