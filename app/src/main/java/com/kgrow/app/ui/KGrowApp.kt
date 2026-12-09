@@ -42,6 +42,12 @@ import com.kgrow.app.ui.theme.LocalAmoled
 import androidx.compose.foundation.border
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.ui.unit.IntOffset
+import androidx.navigation.NavBackStackEntry
+import kotlin.math.sign
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 
 object Routes {
@@ -74,6 +80,51 @@ private val tabs = listOf(
     Tab(Routes.EXERCISES, "Exercícios", Icons.AutoMirrored.Outlined.MenuBook, Icons.AutoMirrored.Filled.MenuBookFilled),
     Tab(Routes.PROGRESS, "Progresso", Icons.Outlined.Insights, Icons.Filled.Insights),
 )
+
+// ---------- Transicoes entre telas ----------
+
+private typealias NavScope = AnimatedContentTransitionScope<NavBackStackEntry>
+
+private val slideSpring = spring<IntOffset>(dampingRatio = 0.92f, stiffness = 380f)
+private val sheetSpring = spring<IntOffset>(dampingRatio = 0.86f, stiffness = 320f)
+private val depthIn = tween<Float>(340, easing = LinearOutSlowInEasing)
+private val depthOut = tween<Float>(300, easing = FastOutSlowInEasing)
+
+private fun tabIndex(route: String?) = tabs.indexOfFirst { it.route == route }
+
+/** Direcao entre abas (+1 para a direita, -1 para a esquerda), ou null se nao for troca de aba. */
+private fun NavScope.tabDirection(): Int? {
+    val from = tabIndex(initialState.destination.route)
+    val to = tabIndex(targetState.destination.route)
+    return if (from >= 0 && to >= 0 && from != to) (to - from).sign else null
+}
+
+private fun NavScope.toWorkout() = targetState.destination.route == Routes.WORKOUT
+private fun NavScope.fromWorkout() = initialState.destination.route == Routes.WORKOUT
+
+/** Entrar numa tela: entre abas desliza no sentido do menu pilula; nas demais vem por cima com profundidade. */
+private fun NavScope.screenEnter(): EnterTransition {
+    tabDirection()?.let { d -> return fadeIn(tween(240, 50)) + slideInHorizontally(slideSpring) { d * it / 4 } }
+    return fadeIn(tween(260, 60)) + slideInHorizontally(slideSpring) { it / 3 } + scaleIn(depthIn, initialScale = 0.97f)
+}
+
+/** Sair de uma tela: a anterior recua um pouco e escurece, dando a sensacao de camadas. */
+private fun NavScope.screenExit(): ExitTransition {
+    tabDirection()?.let { d -> return fadeOut(tween(170)) + slideOutHorizontally(slideSpring) { -d * it / 4 } }
+    if (toWorkout()) return fadeOut(tween(320)) + scaleOut(depthOut, targetScale = 0.92f)
+    return fadeOut(tween(220)) + slideOutHorizontally(slideSpring) { -it / 8 } + scaleOut(depthOut, targetScale = 0.94f)
+}
+
+private fun NavScope.screenPopEnter(): EnterTransition {
+    tabDirection()?.let { d -> return fadeIn(tween(240, 50)) + slideInHorizontally(slideSpring) { d * it / 4 } }
+    if (fromWorkout()) return fadeIn(tween(300)) + scaleIn(depthIn, initialScale = 0.92f)
+    return fadeIn(tween(260, 40)) + slideInHorizontally(slideSpring) { -it / 8 } + scaleIn(depthIn, initialScale = 0.94f)
+}
+
+private fun NavScope.screenPopExit(): ExitTransition {
+    tabDirection()?.let { d -> return fadeOut(tween(170)) + slideOutHorizontally(slideSpring) { -d * it / 4 } }
+    return fadeOut(tween(200)) + slideOutHorizontally(slideSpring) { it / 3 } + scaleOut(depthOut, targetScale = 0.97f)
+}
 
 fun NavHostController.navigateTab(route: String) = navigate(route) {
     popUpTo(graph.findStartDestination().id) { saveState = true }
@@ -127,10 +178,10 @@ fun KGrowApp(vm: AppViewModel) {
                 .then(if (showTabs) Modifier else Modifier.padding(bottom = bottom))
                 .consumeWindowInsets(PaddingValues(bottom = bottom))
                 .backdropSource(backdrop),
-            enterTransition = { fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 12 } },
-            exitTransition = { fadeOut(tween(180)) },
-            popEnterTransition = { fadeIn(tween(220)) },
-            popExitTransition = { fadeOut(tween(180)) + slideOutHorizontally(tween(260)) { it / 12 } },
+            enterTransition = { screenEnter() },
+            exitTransition = { screenExit() },
+            popEnterTransition = { screenPopEnter() },
+            popExitTransition = { screenPopExit() },
         ) {
             composable(Routes.HOME) { HomeScreen(vm, nav) }
             composable(Routes.ROUTINES) { RoutinesScreen(vm, nav) }
@@ -144,9 +195,10 @@ fun KGrowApp(vm: AppViewModel) {
             composable(Routes.HYPERTROPHY) { HypertrophyScreen(vm, nav) }
             composable(
                 Routes.WORKOUT,
-                enterTransition = { slideInVertically(tween(320)) { it } + fadeIn() },
-                popExitTransition = { slideOutVertically(tween(300)) { it } + fadeOut() },
-                exitTransition = { fadeOut(tween(150)) },
+                enterTransition = { slideInVertically(sheetSpring) { it } + fadeIn(tween(200)) },
+                popExitTransition = { slideOutVertically(tween(280, easing = FastOutLinearInEasing)) { it } + fadeOut(tween(220, 60)) },
+                exitTransition = { screenExit() },
+                popEnterTransition = { screenPopEnter() },
             ) { ActiveWorkoutScreen(vm, nav) }
             composable(Routes.ROUTINE) { RoutineEditorScreen(vm, nav, it.arguments?.getString("id") ?: "new") }
             composable(Routes.WORKOUT_DETAIL) { WorkoutDetailScreen(vm, nav, it.arguments?.getString("id") ?: "") }
