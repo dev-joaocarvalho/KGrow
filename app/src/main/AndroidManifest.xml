@@ -34,7 +34,7 @@
         <!-- Um atalho por cor de destaque; o app ativa o que combina com a cor escolhida. -->
         <activity-alias
             android:name=".LauncherLima"
-            android:enabled="true"
+            android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_lima"
             android:roundIcon="@mipmap/ic_launcher_lima"
@@ -160,7 +160,7 @@
 
         <activity-alias
             android:name=".LauncherPrata"
-            android:enabled="false"
+            android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_prata"
             android:roundIcon="@mipmap/ic_launcher_prata"

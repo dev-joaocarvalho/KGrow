@@ -28,6 +28,7 @@ import com.kgrow.app.data.Settings
 import com.kgrow.app.data.ThemeMode
 
 val AccentPresets = listOf(
+    0xFFE5E5E5, // branco (padrão)
     0xFFB6FF3B, // lima
     0xFF3BFFB0, // menta
     0xFF38BDF8, // azul
@@ -37,7 +38,6 @@ val AccentPresets = listOf(
     0xFFFF5C5C, // vermelho
     0xFFFF8A3D, // laranja
     0xFFFFD43B, // amarelo
-    0xFFE5E5E5, // prata
 )
 
 /** Cores usadas para identificar rotinas e grupos. */

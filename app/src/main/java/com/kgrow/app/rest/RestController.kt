@@ -71,7 +71,7 @@ object RestController {
     @Volatile var inForeground = false
     @Volatile var notificationsEnabled = true
     @Volatile var vibrate = true
-    @Volatile var accent: Int = 0xFFB6FF3B.toInt()
+    @Volatile var accent: Int = com.kgrow.app.data.WHITE_ACCENT.toInt()
 
     fun init(context: Context) {
         if (::app.isInitialized) return

@@ -187,11 +187,17 @@ enum class ThemeMode(val label: String) { AMOLED("AMOLED (preto puro)"), DARK("E
 @Serializable
 enum class Density(val label: String) { COMPACT("Compacto"), COMFORTABLE("Confortável"), SPACIOUS("Espaçoso") }
 
+/** Cor de destaque padrão: branco (a opção "Prata" das configurações). */
+const val WHITE_ACCENT = 0xFFE5E5E5
+
+/** Verde-limão, o padrão das versões antigas. */
+const val LIME_ACCENT = 0xFFB6FF3B
+
 @Serializable
 data class Settings(
     val userName: String = "",
     val themeMode: ThemeMode = ThemeMode.AMOLED,
-    val accent: Long = 0xFFB6FF3B,
+    val accent: Long = WHITE_ACCENT,
     val dynamicColor: Boolean = false,
     val cornerRadius: Int = 20,
     val density: Density = Density.COMFORTABLE,
@@ -230,6 +236,8 @@ data class Settings(
     val homeShowRecent: Boolean = true,
     val homeShowBody: Boolean = true,
     val onboarded: Boolean = false,
+    /** Já passou pela troca única do verde antigo para o branco. */
+    val whiteDefault: Boolean = false,
     val vProgramAdded: Boolean = false,
     /** Equipamentos que existem na academia da pessoa. */
     val gymEquipment: Set<Equipment> = Equipment.entries.toSet(),

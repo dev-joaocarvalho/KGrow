@@ -12,7 +12,7 @@
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="SEMANA"
             android:textColor="#FF9CA3AF" android:textSize="11sp" android:textStyle="bold" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="5 semanas seguidas"
-            android:textColor="#FFB6FF3B" android:textSize="14sp" android:textStyle="bold" />
+            android:textColor="#FFE5E5E5" android:textSize="14sp" android:textStyle="bold" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp"
             android:text="Último: Push · ontem" android:textColor="#FF9CA3AF" android:textSize="12sp" />
     </LinearLayout>

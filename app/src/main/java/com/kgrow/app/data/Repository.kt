@@ -56,7 +56,7 @@ class Repository private constructor(context: Context) {
     private val _data = MutableStateFlow(load(dataFile) { json.decodeFromString<AppData>(it) } ?: initialData())
     val data: StateFlow<AppData> = _data.asStateFlow()
 
-    private val _settings = MutableStateFlow(load(settingsFile) { json.decodeFromString<Settings>(it) } ?: Settings())
+    private val _settings = MutableStateFlow(whiteByDefault(load(settingsFile) { json.decodeFromString<Settings>(it) } ?: Settings()))
     val settings: StateFlow<Settings> = _settings.asStateFlow()
 
     init {
@@ -114,7 +114,17 @@ class Repository private constructor(context: Context) {
     fun importJson(text: String) {
         val backup = json.decodeFromString(Backup.serializer(), text)
         _data.value = backup.data
-        _settings.value = backup.settings.copy(onboarded = true)
+        _settings.value = backup.settings.copy(onboarded = true, whiteDefault = true)
+    }
+
+    /**
+     * O app começava no verde-limão e agora começa no branco. Quem ainda está no
+     * verde antigo passa para o branco uma vez; escolher o verde depois continua valendo.
+     */
+    private fun whiteByDefault(s: Settings): Settings = when {
+        s.whiteDefault -> s
+        s.accent == LIME_ACCENT && !s.dynamicColor -> s.copy(accent = WHITE_ACCENT, whiteDefault = true)
+        else -> s.copy(whiteDefault = true)
     }
 
     fun resetAll() {

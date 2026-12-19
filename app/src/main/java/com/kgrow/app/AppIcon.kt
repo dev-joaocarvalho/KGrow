@@ -14,6 +14,9 @@ import kotlin.math.min
  */
 object AppIcon {
 
+    /** Atalho ligado de fábrica no manifesto (o ícone branco). */
+    private const val DEFAULT_ICON = "Prata"
+
     private val icons = listOf(
         "Lima" to 0xFFB6FF3B,
         "Menta" to 0xFF3BFFB0,
@@ -52,7 +55,7 @@ object AppIcon {
         val enabled = icons.filter { (name, _) ->
             val state = pm.getComponentEnabledSetting(component(context, name))
             state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
-                (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && name == "Lima")
+                (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && name == DEFAULT_ICON)
         }.map { it.first }
         if (enabled == listOf(target)) return
         // Ativa o novo antes de desligar os outros para o app nunca ficar sem ícone.
