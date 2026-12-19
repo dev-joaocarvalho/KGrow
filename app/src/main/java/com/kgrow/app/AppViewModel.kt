@@ -498,6 +498,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeFood(id: String) = repo.updateData { a -> a.copy(food = a.food.filterNot { it.id == id }) }
 
+    fun toggleCreatine() {
+        val today = java.time.LocalDate.now().toEpochDay()
+        repo.updateData { a ->
+            val days = if (today in a.creatineDays) a.creatineDays - today else a.creatineDays + today
+            // Guarda só o último ano
+            a.copy(creatineDays = days.filter { it > today - 366 }.toSet())
+        }
+    }
+
     fun addWater(ml: Int) {
         if (ml <= 0) return
         val before = d.waterOn(java.time.LocalDate.now())

@@ -63,6 +63,7 @@ fun recoveryColor(p: Float) = when {
 }
 
 /** Cartão principal do início: o treino ideal de hoje, pronto para começar. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TodayPlanCard(
     plans: List<DailyPlan>,
@@ -131,9 +132,12 @@ fun TodayPlanCard(
                     Spacer(Modifier.width(12.dp))
                     ReadinessRing(readiness)
                 }
-                if (onCheckIn != null) {
+                if (onCheckIn != null || plan.cycle != null) {
                     Spacer(Modifier.height(12.dp))
-                    CheckInChip(checkIn, onCheckIn)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        plan.cycle?.let { CycleChip(it) }
+                        if (onCheckIn != null) CheckInChip(checkIn, onCheckIn)
+                    }
                 }
 
                 Spacer(Modifier.height(16.dp))

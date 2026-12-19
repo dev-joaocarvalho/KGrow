@@ -26,6 +26,7 @@ import com.kgrow.app.data.*
 import com.kgrow.app.ui.components.*
 import com.kgrow.app.ui.theme.LocalSpacing
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 val ProteinColor = Color(0xFFFF6B8A)
 val CarbColor = Color(0xFFFFC53D)
@@ -66,6 +67,22 @@ fun NutritionScreen(vm: AppViewModel, nav: NavHostController) {
             item {
                 val today = remember(data.food) { data.foodOn(LocalDate.now()) }
                 FoodTodayCard(today, t, onAdd = vm::addFood, onRemove = vm::removeFood, onCustom = { dialog = "food" })
+            }
+
+            if (t != null) {
+                item { SectionTitle("Para quem é natural") }
+                item { NaturalCard(s, t, onMeals = { n -> set { it.copy(mealsPerDay = n) } }) }
+            }
+
+            item { SectionTitle("Suplementos com evidência") }
+            item {
+                val today = LocalDate.now().toEpochDay()
+                SupplementsCard(
+                    takenToday = today in data.creatineDays,
+                    streak = creatineStreak(data.creatineDays, today),
+                    weightKg = t?.weightKg,
+                    onToggle = vm::toggleCreatine,
+                )
             }
 
             item { SectionTitle("Objetivo") }
@@ -462,4 +479,116 @@ private fun MiniNum(label: String, value: String, modifier: Modifier, onChange: 
         value, { onChange(it.take(5)) }, modifier, label = { Text(label) }, suffix = { Text("g") }, singleLine = true,
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal),
     )
+}
+
+/** Dias seguidos com creatina, contando hoje (ou ontem, se hoje ainda não tomou). */
+private fun creatineStreak(days: Set<Long>, today: Long): Int {
+    var d = if (today in days) today else today - 1
+    var n = 0
+    while (d in days) { n++; d-- }
+    return n
+}
+
+/** O que esperar sendo natural: ganho realista, ritmo de peso e proteína por refeição. */
+@Composable
+private fun NaturalCard(s: Settings, t: MacroTargets, onMeals: (Int) -> Unit) {
+    val gain = s.realisticMuscleGainKg(t.weightKg)
+    val perMeal = proteinPerMeal(t.proteinG, t.weightKg, s.mealsPerDay)
+    AppCard {
+        Text("Ganho de músculo realista", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "${fmtNum(gain.start, 1)}–${fmtNum(gain.endInclusive, 1)} kg por mês",
+            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            "Para ${s.experience.label.lowercase()} com ${fmtNum(t.weightKg, 1)} kg, sem hormônios. Promessas acima disso costumam ser água, gordura ou marketing.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (t.targetKgPerWeek != 0.0) {
+            Spacer(Modifier.height(10.dp))
+            InfoLine(
+                "Ritmo de peso ideal",
+                (if (t.targetKgPerWeek > 0) "+" else "−") + Nutrition.fmtKg(kotlin.math.abs(t.targetKgPerWeek)) + "/semana",
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("Proteína por refeição", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text("$perMeal g", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = ProteinColor)
+            Spacer(Modifier.width(8.dp))
+            Text("em ${s.mealsPerDay} refeições", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            (3..6).forEach { n ->
+                val sel = s.mealsPerDay == n
+                Box(
+                    Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(12.dp))
+                        .background(if (sel) ProteinColor.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .clickable { onMeals(n) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("$n", style = MaterialTheme.typography.labelLarge, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, color = if (sel) ProteinColor else MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Cada refeição com 0,4 g/kg ou mais de proteína estimula a síntese muscular ao máximo. Uma delas perto de dormir (iogurte, leite, ovos ou caseína) ajuda na recuperação da noite.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Creatina com acompanhamento diário e o que vale ou não tomar, pela força da evidência. */
+@Composable
+private fun SupplementsCard(takenToday: Boolean, streak: Int, weightKg: Double?, onToggle: () -> Unit) {
+    val green = ReadyGreen
+    AppCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Creatina 3–5 g por dia", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    if (streak > 0) "$streak ${if (streak == 1) "dia" else "dias seguidos"}" else "Todo dia, em qualquer horário",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            val bg by androidx.compose.animation.animateColorAsState(if (takenToday) green.copy(alpha = 0.2f) else MaterialTheme.colorScheme.primary, label = "creat")
+            Row(
+                Modifier.clip(CircleShape).background(bg).clickable(onClick = onToggle).padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(if (takenToday) Icons.Outlined.CheckCircle else Icons.Outlined.AddCircleOutline, null, Modifier.size(18.dp), tint = if (takenToday) green else MaterialTheme.colorScheme.onPrimary)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (takenToday) "Tomei hoje" else "Marcar hoje",
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+                    color = if (takenToday) green else MaterialTheme.colorScheme.onPrimary,
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Supplement("Creatina monoidratada", "Evidência forte", ReadyGreen, "O suplemento mais estudado para força e massa muscular. Não precisa de fase de saturação nem de pausa.")
+        Supplement(
+            "Cafeína antes do treino", "Evidência forte", ReadyGreen,
+            "${weightKg?.let { "${(it * 0.3).roundToInt() * 10}–${(it * 0.6).roundToInt() * 10} mg" } ?: "3–6 mg/kg"} cerca de 45 min antes. Melhora o desempenho; evite à noite para não atrapalhar o sono.",
+        )
+        Supplement("Whey ou proteína em pó", "Conveniência", AlmostYellow, "Só ajuda a bater a meta de proteína. Não faz nada que a comida não faça.")
+        Supplement("Vitamina D", "Se tiver deficiência", AlmostYellow, "Vale a pena só com exame mostrando nível baixo. Confirme com seu médico.")
+        Supplement("BCAA, glutamina, pró-hormônios e termogênicos", "Dispensáveis", TiredRed, "Com proteína suficiente na dieta não trazem ganho extra. Pró-hormônios têm risco à saúde e deixam de ser natural.")
+    }
+}
+
+@Composable
+private fun Supplement(name: String, grade: String, c: Color, detail: String) {
+    Column(Modifier.padding(top = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(
+                grade, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = c,
+                modifier = Modifier.clip(CircleShape).background(c.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+        }
+        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

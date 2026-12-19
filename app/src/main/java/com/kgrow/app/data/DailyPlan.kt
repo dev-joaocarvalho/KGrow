@@ -117,6 +117,8 @@ data class DailyPlan(
     val adaptation: Adaptation = Adaptation.NONE,
     /** Prontidão informada no check-in do dia, quando houver. */
     val readiness: Readiness? = null,
+    /** Semana do mesociclo em que o treino cai. */
+    val cycle: CycleWeek? = null,
 ) {
     val title get() = if (adaptation.deload) "${template.title} · Deload" else template.title
     val routineId get() = "auto:${template.name}"
@@ -211,8 +213,9 @@ object DailyPlanner {
     ): List<DailyPlan> {
         val byId = all.associateBy { it.id }
         val resolve: (String) -> Exercise? = { byId[it] }
-        val adapt = adaptation ?: Adaptive.analyze(workouts, byId, body, now)
+        val adapt = adaptation ?: Adaptive.analyze(workouts, byId, body, now, settings)
         val recovery = Recovery.compute(workouts, resolve, now, settings.recoveryFactor())
+        val cycle = Periodization.current(workouts, settings, now)
         val since = now - 7L * 24 * 3600 * 1000
         val weekSets = muscleSets(workouts.filter { it.startedAt >= since }, resolve)
         val lastTemplate = workouts.maxByOrNull { it.startedAt }?.routineId?.removePrefix("auto:")
@@ -245,7 +248,7 @@ object DailyPlanner {
             score /= wsum
             if (t.name == lastTemplate) score *= 0.55
             if (t == DayTemplate.DELTS_ARMS) score *= 0.9
-            build(t, recovery, weekSets, byId, used, workouts, settings, score, adapt, body, checkIn)
+            build(t, recovery, weekSets, byId, used, workouts, settings, score, adapt, body, checkIn, cycle)
         }.sortedByDescending { it.score }.let { list ->
             val best = list.firstOrNull() ?: return@let list
             val avgReady = best.template.focus.map { recovery[it]?.percent ?: 1f }.average()
@@ -284,6 +287,7 @@ object DailyPlanner {
         adapt: Adaptation,
         body: List<BodyEntry> = emptyList(),
         checkIn: CheckIn? = null,
+        cycle: CycleWeek? = null,
     ): DailyPlan {
         val chosen = mutableSetOf<String>()
         val avoidHard = settings.avoidHardBodyweight(body)
@@ -320,7 +324,8 @@ object DailyPlanner {
             val upgrade = !swapped && !adapt.deload && stimulus(top) - stimulus(id) >= 20
             val finalId = if (upgrade) top else id
             val ex = byId.getValue(finalId)
-            val p = Hypertrophy.prescription(ex) ?: return@forEach
+            val base = Hypertrophy.prescription(ex) ?: return@forEach
+            val p = if (cycle != null && !adapt.deload) base.copy(rir = Periodization.shiftRir(base.rir, cycle.rirOffset)) else base
             val target = Hypertrophy.weeklyTargets[slot.muscle]
             var sets = p.sets
             var reduced = false
@@ -335,9 +340,13 @@ object DailyPlanner {
                 Experience.ADVANCED -> if (slot.muscle in settings.focus.priority && slot.muscle !in seenMuscles) sets++
                 Experience.INTERMEDIATE -> {}
             }
+            val ramp = cycle != null && cycle.extraSets > 0 && !adapt.deload && !light &&
+                slot.muscle in settings.focus.priority && slot.muscle !in seenMuscles && sets < 5
+            if (ramp) sets += cycle!!.extraSets
             seenMuscles += slot.muscle
             val tag = when {
                 adapt.deload -> "deload"
+                ramp && sets > before -> "+${sets - before} série · ciclo"
                 noEquipment -> "adaptado"
                 swapped -> "variação nova"
                 upgrade -> "mais estímulo"
@@ -347,6 +356,7 @@ object DailyPlanner {
             }
             val note = when {
                 adapt.deload -> "Deload: $sets séries, mesma carga, pare com 3–4 repetições de reserva."
+                ramp && sets > before -> "Ciclo semana ${cycle!!.week}: volume subindo em ${slot.muscle.label.lowercase()}, músculo prioritário do seu foco."
                 noEquipment -> "Adaptado à sua academia: melhor opção disponível para ${slot.muscle.label.lowercase()}."
                 swapped -> "Variação nova: o exercício anterior travou há 3 treinos."
                 upgrade -> "Trocado por uma opção com mais potencial de hipertrofia para ${slot.muscle.label.lowercase()}."
@@ -376,7 +386,7 @@ object DailyPlanner {
         }
         val working = out.sumOf { it.sets }
         val seconds = out.sumOf { pe -> pe.sets * (45 + pe.prescription.restSec) + pe.warmups * 90 } + 5 * 60
-        return DailyPlan(t, out, (seconds / 60.0).roundToInt(), working, score, false, t.subtitle, adapt, checkIn?.readiness)
+        return DailyPlan(t, out, (seconds / 60.0).roundToInt(), working, score, false, t.subtitle, adapt, checkIn?.readiness, cycle)
     }
 
     /** Monta o treino a partir do plano, com carga e repetições já preenchidas. */

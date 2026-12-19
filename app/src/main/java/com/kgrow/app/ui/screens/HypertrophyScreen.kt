@@ -55,7 +55,10 @@ fun HypertrophyScreen(vm: AppViewModel, nav: NavHostController) {
         data.workouts.flatMap { w -> w.exercises.map { it.exerciseId } }.toSet()
     }
     val shown = if (showAll) ranking else ranking.take(10)
-    val adaptation = remember(data.workouts, data.body, all) { Adaptive.analyze(data.workouts, all.associateBy { it.id }, data.body) }
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val adaptation = remember(data.workouts, data.body, all, settings) { Adaptive.analyze(data.workouts, all.associateBy { it.id }, data.body, settings = settings) }
+    val cycle = remember(data.workouts, settings) { Periodization.current(data.workouts, settings) }
+    val report = remember(data, settings, adaptation) { WeeklyReporter.build(data, { vm.exercise(it, data) }, settings, adaptation) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -66,6 +69,8 @@ fun HypertrophyScreen(vm: AppViewModel, nav: NavHostController) {
             contentPadding = PaddingValues(start = sp.screen, end = sp.screen, top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(sp.gap),
         ) {
+            item(key = "report") { WeeklyReportCard(report) }
+            item(key = "cycle") { CycleCard(cycle) }
             item(key = "hero") { HeroCard() }
             item(key = "trends") { TrendsCard(adaptation) }
             item(key = "volume") { WeeklyVolumeCard(data.workouts, { vm.exercise(it, data) }) }

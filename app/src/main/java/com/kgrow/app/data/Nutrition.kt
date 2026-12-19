@@ -72,12 +72,12 @@ object Nutrition {
 
         val notes = mutableListOf<String>()
         val goal = s.goal
-        var kcal = maintenance * goal.kcalFactor
+        var kcal = maintenance * s.goalKcalFactor()
         if (goal == BodyGoal.RECOMP) kcal -= 150
 
         // Tendência de peso das últimas 3 semanas (regressão linear simples)
         val trend = weeklyTrend(body, now)
-        val target = weight * goal.weeklyRatePct / 100
+        val target = weight * s.goalRatePct() / 100
         var adjustment = 0
         if (trend != null) {
             val diff = target - trend // kg/semana que faltam
@@ -109,7 +109,7 @@ object Nutrition {
             BodyGoal.RECOMP -> notes += "Recomposição funciona melhor com proteína alta, sono de 7 a 9 h e progressão de carga constante."
             BodyGoal.MAINTAIN -> {}
         }
-        notes += "Divida a proteína em 3 a 5 refeições de ${(protein / 4.0).roundToInt()}–${(protein / 3.0).roundToInt()} g."
+        notes += "Divida a proteína em ${s.mealsPerDay} refeições de cerca de ${proteinPerMeal(protein, weight, s.mealsPerDay)} g: cada refeição com 0,4 g/kg ou mais estimula o crescimento ao máximo."
 
         return MacroTargets(
             kcal = total, proteinG = protein, carbsG = carbs, fatG = fat, fiberG = fiber, waterMl = water,
@@ -136,3 +136,40 @@ object Nutrition {
 
     fun fmtKg(v: Double): String = String.format(java.util.Locale("pt", "BR"), "%.2f kg", v).replace(",00 kg", " kg")
 }
+
+/**
+ * Ritmo de peso semanal (% do peso) ajustado ao nível: quanto mais treinado, mais devagar o natural
+ * ganha músculo, então menor deve ser o superávit para não virar gordura.
+ */
+fun Settings.goalRatePct(): Double = when (goal) {
+    BodyGoal.BULK -> when (experience) {
+        Experience.BEGINNER -> 0.4
+        Experience.INTERMEDIATE -> 0.25
+        Experience.ADVANCED -> 0.15
+    }
+    BodyGoal.CUT -> if (experience == Experience.ADVANCED) -0.5 else -0.6
+    else -> goal.weeklyRatePct
+}
+
+fun Settings.goalKcalFactor(): Double = when (goal) {
+    BodyGoal.BULK -> when (experience) {
+        Experience.BEGINNER -> 1.12
+        Experience.INTERMEDIATE -> 1.08
+        Experience.ADVANCED -> 1.05
+    }
+    else -> goal.kcalFactor
+}
+
+/** Ganho de músculo realista para natural, em kg por mês (modelo de Alan Aragon, % do peso corporal). */
+fun Settings.realisticMuscleGainKg(weight: Double): ClosedFloatingPointRange<Double> {
+    val pct = when (experience) {
+        Experience.BEGINNER -> 1.0..1.5
+        Experience.INTERMEDIATE -> 0.5..1.0
+        Experience.ADVANCED -> 0.25..0.5
+    }
+    return (weight * pct.start / 100)..(weight * pct.endInclusive / 100)
+}
+
+/** Proteína por refeição: o total dividido nas refeições, com no mínimo 0,4 g/kg em cada uma. */
+fun proteinPerMeal(totalG: Int, weight: Double, meals: Int): Int =
+    maxOf(totalG / meals.coerceAtLeast(1).toDouble(), weight * 0.4).roundToInt()

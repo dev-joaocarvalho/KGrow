@@ -317,7 +317,9 @@ object Hypertrophy {
         "Amplitude" to "Priorize exercícios e amplitudes que alongam o músculo sob carga (rosca inclinada, tríceps acima da cabeça, stiff, flexora sentada).",
         "Cintura fina" to "Evite carga pesada para oblíquos. Abdômen com crunch na polia e vácuo abdominal mantêm a cintura firme sem alargar.",
         "Recuperação" to "Proteína de 1,6 a 2,2 g/kg por dia, 7 a 9 horas de sono e leve superávit calórico (200–300 kcal) para ganhar massa com pouca gordura.",
-        "Deload" to "A cada 6 a 8 semanas, faça uma semana com metade das séries para recuperar e voltar mais forte.",
+        "Ciclos e deload" to "Blocos de 4 a 6 semanas (mais curtos para quem é avançado) com esforço e volume subindo aos poucos, seguidos de uma semana com metade das séries. O app monta e acompanha o ciclo sozinho.",
+        "Expectativa natural" to "Iniciantes ganham cerca de 1 a 1,5% do peso em músculo por mês; intermediários metade disso; avançados um quarto. Constância por anos vale mais que qualquer técnica.",
+        "Suplementos" to "Creatina (3 a 5 g por dia) é o único com efeito claro sobre massa muscular. Whey só ajuda a bater a proteína; o resto é dispensável para quem come bem.",
     )
 
     fun weeklyStatus(done: Double, target: IntRange): String = when {

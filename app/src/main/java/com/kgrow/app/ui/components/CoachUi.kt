@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.outlined.*
@@ -194,5 +195,113 @@ private fun ScoreRing(score: Int) {
             drawArc(c, -90f, 360f * anim.value, false, tl, sz, style = st)
         }
         Text("${(anim.value * 100).toInt()}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+    }
+}
+
+/** Selo compacto da semana do ciclo. */
+@Composable
+fun CycleChip(c: CycleWeek) {
+    val color = if (c.deload) VShapeColor else MaterialTheme.colorScheme.primary
+    Row(
+        Modifier.clip(CircleShape).background(color.copy(alpha = 0.14f)).padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (c.deload) Icons.Outlined.Spa else Icons.Outlined.Timeline, null, Modifier.size(15.dp), tint = color)
+        Spacer(Modifier.width(6.dp))
+        Text(
+            if (c.deload) "Deload · reserva 3–4" else "Ciclo ${c.week}/${c.length} · reserva ${c.rirTarget}",
+            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = color,
+        )
+    }
+}
+
+/** Mesociclo: as semanas do bloco, onde a pessoa está e o que muda em cada fase. */
+@Composable
+fun CycleCard(c: CycleWeek) {
+    val primary = MaterialTheme.colorScheme.primary
+    AppCard {
+        Text("SEU CICLO DE TREINO", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = primary)
+        Text("${c.label} · ${c.phase}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            (1..c.length).forEach { w ->
+                val isDeload = w == c.length
+                val current = w == c.week
+                val past = w < c.week
+                val tone = if (isDeload) VShapeColor else primary
+                val bg by animateColorAsState(
+                    when {
+                        current -> tone
+                        past -> tone.copy(alpha = 0.35f)
+                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                    }, label = "sem",
+                )
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.fillMaxWidth().height(if (current) 10.dp else 6.dp).clip(CircleShape).background(bg))
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        if (isDeload) "D" else "$w",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
+                        color = if (current) tone else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(c.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CycleStat("Reserva", "${c.rirTarget} reps", Modifier.weight(1f))
+            CycleStat("Volume", if (c.deload) "−50%" else if (c.extraSets > 0) "+1 série" else "base", Modifier.weight(1f))
+            CycleStat("Deload", if (c.deload) "agora" else "em ${c.length - c.week} sem.", Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun CycleStat(label: String, value: String, modifier: Modifier) {
+    Column(modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f)).padding(10.dp)) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** Relatório dos últimos 7 dias com nota e o que ajustar. */
+@Composable
+fun WeeklyReportCard(r: WeeklyReport, compact: Boolean = false, onClick: (() -> Unit)? = null) {
+    val primary = MaterialTheme.colorScheme.primary
+    AppCard(onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ScoreRing(r.score)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("RELATÓRIO DA SEMANA", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = primary)
+                Text(r.headline, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                Text("Últimos 7 dias", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (onClick != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CycleStat("Treinos", "${r.workouts}/${r.goal}", Modifier.weight(1f))
+            CycleStat("Séries", "${r.hardSets}", Modifier.weight(1f))
+            CycleStat("Recordes", "${r.prs}", Modifier.weight(1f))
+            CycleStat("Proteína", r.proteinPct?.let { "$it%" } ?: "—", Modifier.weight(1f))
+        }
+        val list = if (compact) r.actions.take(2) else r.actions
+        list.forEachIndexed { i, a ->
+            val (icon, c) = when (a.tone) {
+                ReportTone.GOOD -> Icons.Outlined.CheckCircle to ReadyGreen
+                ReportTone.WARN -> Icons.Outlined.Tune to AlmostYellow
+                ReportTone.BAD -> Icons.Outlined.ErrorOutline to TiredRed
+                ReportTone.INFO -> Icons.Outlined.Info to VShapeColor
+            }
+            ReviewRow(icon, c, a.title, a.detail, Modifier.popIn(60 + i * 50))
+        }
+        if (compact && r.actions.size > 2) Text(
+            "Ver relatório completo", style = MaterialTheme.typography.labelLarge, color = primary, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 10.dp),
+        )
     }
 }

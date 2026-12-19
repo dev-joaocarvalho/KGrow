@@ -108,6 +108,14 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
             if (settings.homeShowRecovery) item { RecoveryCard(recovery) { nav.navigate(Routes.HYPERTROPHY) } }
             if (!settings.gymConfigured) item { GymSetupCard { nav.navigate(Routes.GYM) } }
             if (data.active == null) item { WeekPlanCard(week) }
+            // No começo da semana, o relatório dos últimos 7 dias aparece no início
+            val dayOfWeek = java.time.temporal.ChronoUnit.DAYS.between(settings.startOfWeek(LocalDate.now()), LocalDate.now())
+            if (data.active == null && dayOfWeek <= 1 && workouts.isNotEmpty()) item {
+                val report = remember(data, settings, plans) {
+                    WeeklyReporter.build(data, { vm.exercise(it, data) }, settings, plans.firstOrNull()?.adaptation ?: Adaptation.NONE)
+                }
+                WeeklyReportCard(report, compact = true) { nav.navigate(Routes.HYPERTROPHY) }
+            }
 
             // Resumo do dia em blocos compactos
             item {

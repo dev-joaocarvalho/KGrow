@@ -100,7 +100,7 @@ object WeekPlanner {
         var currentWeek = weekStart
         var consecutive = consecutiveDaysBefore(workouts, today)
         // A análise do coach vem dos dados reais; os treinos simulados só mexem na recuperação
-        val adapt = Adaptive.analyze(workouts, all.associateBy { it.id }, body, now)
+        val adapt = Adaptive.analyze(workouts, all.associateBy { it.id }, body, now, settings)
         val usedTemplates = mutableListOf<DayTemplate>()
 
         for (i in 0 until days) {

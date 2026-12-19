@@ -92,6 +92,8 @@ object Adaptive {
         byId: Map<String, Exercise>,
         body: List<BodyEntry> = emptyList(),
         now: Long = System.currentTimeMillis(),
+        /** Com o perfil, o deload segue o ciclo planejado em vez de um limite fixo de semanas. */
+        settings: Settings? = null,
     ): Adaptation {
         val done = workouts.filter { it.endedAt != null || it.exercises.any { e -> e.sets.any { s -> s.done } } }
         if (done.size < 3) return Adaptation.NONE.copy(
@@ -150,11 +152,18 @@ object Adaptive {
         // ---- Deload: fadiga acumulada ----
         val regressing = trends.values.count { it.trend == Trend.REGRESSING }
         val trainingWeeks = consecutiveTrainingWeeks(done, now)
-        val recentDeload = done.any { it.startedAt >= now - 10 * DAY && it.name.contains("deload", ignoreCase = true) }
-        val deload = !recentDeload && (regressing >= 3 || (regressing >= 2 && highRpe) || trainingWeeks >= 8)
+        val cycle = settings?.let { Periodization.current(done, it, now) }
+        // Deload em andamento continua até completar a semana; um deload recém-terminado bloqueia outro
+        val deloadStart = done.filter { it.startedAt >= now - 14 * DAY && it.name.contains("deload", ignoreCase = true) }.minOfOrNull { it.startedAt }
+        val deloadOngoing = deloadStart != null && now - deloadStart < 6 * DAY
+        val recentDeload = deloadStart != null && !deloadOngoing
+        val planned = cycle?.deload ?: (trainingWeeks >= 8)
+        val deload = deloadOngoing || (!recentDeload && (regressing >= 3 || (regressing >= 2 && highRpe) || planned))
         val deloadWhy = when {
+            deloadOngoing -> "Deload em andamento: complete a semana leve antes de voltar a pesar."
             regressing >= 3 -> "A força caiu em $regressing músculos ao mesmo tempo, sinal clássico de fadiga acumulada."
             regressing >= 2 && highRpe -> "Força caindo e esforço percebido muito alto nas últimas semanas."
+            cycle != null -> "Fim do ciclo de ${cycle.accumulation} semanas: deload planejado para a fadiga baixar e os ganhos aparecerem."
             else -> "Você treina há $trainingWeeks semanas seguidas sem pausa."
         }
 

@@ -48,6 +48,9 @@ fun ActiveWorkoutScreen(vm: AppViewModel, nav: NavHostController) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val rest by vm.rest.collectAsStateWithLifecycle()
     val w = data.active
+    val cycle = remember(data.workouts, settings) { Periodization.current(data.workouts, settings) }
+    val deloadWorkout = w?.name?.contains("deload", ignoreCase = true) == true
+    val rirAdjust: (String) -> String = { r -> if (deloadWorkout) "3–4" else Periodization.shiftRir(r, cycle.rirOffset) }
     val sp = LocalSpacing.current
 
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -151,6 +154,7 @@ fun ActiveWorkoutScreen(vm: AppViewModel, nav: NavHostController) {
                         onRest = { restDialogFor = ex },
                         onNotes = { notesFor = ex },
                         onPlates = { kg -> showPlates = kg },
+                        rirAdjust = rirAdjust,
                     )
                     }
                 }
@@ -285,6 +289,7 @@ private fun ActiveExerciseCard(
     onRest: () -> Unit,
     onNotes: () -> Unit,
     onPlates: (Double) -> Unit,
+    rirAdjust: (String) -> String = { it },
 ) {
     val info = vm.exercise(ex.exerciseId, data)
     val type = info?.type ?: ExerciseType.WEIGHT_REPS
@@ -337,7 +342,7 @@ private fun ActiveExerciseCard(
                     }
                     if (!permanentNote.isNullOrBlank()) NoteLine(permanentNote, pinned = true)
                     if (ex.notes.isNotBlank()) NoteLine(ex.notes, pinned = false)
-                    if (settings.hypertrophyCoach && info != null) CoachStrip(info, data.workouts, settings) { kg, reps -> vm.applySuggestion(ex.id, kg, reps) }
+                    if (settings.hypertrophyCoach && info != null) CoachStrip(info, data.workouts, settings, rirAdjust) { kg, reps -> vm.applySuggestion(ex.id, kg, reps) }
 
                     Spacer(Modifier.height(8.dp))
                     SetHeader(type, settings)

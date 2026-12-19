@@ -145,8 +145,16 @@ fun scoreLabel(score: Int) = when (score) {
 
 /** Faixa compacta no card do treino em andamento. */
 @Composable
-fun CoachStrip(ex: Exercise, workouts: List<Workout>, settings: Settings, onApply: (Double?, Int?) -> Unit) {
-    val p = remember(ex.id) { Hypertrophy.prescription(ex) } ?: return
+fun CoachStrip(
+    ex: Exercise,
+    workouts: List<Workout>,
+    settings: Settings,
+    /** Ajuste da reserva pela semana do ciclo (ou deload). */
+    rirAdjust: (String) -> String = { it },
+    onApply: (Double?, Int?) -> Unit,
+) {
+    val base = remember(ex.id) { Hypertrophy.prescription(ex) } ?: return
+    val p = base.copy(rir = rirAdjust(base.rir))
     val next = remember(ex.id, workouts) { Hypertrophy.nextLoad(ex, workouts, settings) }
     val primary = MaterialTheme.colorScheme.primary
     var applied by remember(next) { mutableStateOf(false) }

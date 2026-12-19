@@ -46,6 +46,7 @@
     <td align="center"><img src="docs/screenshots/14-analise.png" width="200" alt="Análise do treino"><br><sub><b>Análise do coach após o treino</b></sub></td>
     <td align="center"><img src="docs/screenshots/15-checkin.png" width="200" alt="Check-in do dia"><br><sub><b>Check-in que ajusta o treino</b></sub></td>
     <td align="center"><img src="docs/screenshots/13-objetivo.png" width="200" alt="Objetivo"><br><sub><b>Objetivo e perfil</b></sub></td>
+    <td align="center"><img src="docs/screenshots/16-natural.png" width="200" alt="Natural"><br><sub><b>Expectativa natural e suplementos</b></sub></td>
   </tr>
 </table>
 
@@ -60,6 +61,9 @@
 - **Metas de nutrição:** calorias, proteína, carboidrato, gordura, fibras e água calculadas por sexo, idade, altura, peso, atividade e objetivo (bulking, cutting, recomposição ou manutenção). Com 2 semanas de pesagens, o coach ajusta as calorias pelo seu ritmo real de peso.
 - **Treino feito para você:** sexo, idade, altura, peso, nível (iniciante a avançado), foco (shape em V, glúteos e pernas ou equilibrado) e tempo por treino mudam volume, recuperação, escolha de exercícios e duração.
 - **Recuperação de cada músculo:** no início, um anel por músculo mostra a porcentagem de recuperação e quanto falta para chegar a 100%, já ajustada pela sua idade, sexo e objetivo.
+- **Ciclos de treino (mesociclos):** blocos de 4 a 6 semanas conforme o nível, com a reserva de repetições caindo e o volume subindo nos músculos prioritários, e deload planejado no fim. Pausas e semanas leves reiniciam o ciclo sozinhas.
+- **Relatório da semana:** nota dos últimos 7 dias com frequência, volume por músculo, recordes, ritmo de peso, proteína e sono, e o que ajustar na semana seguinte.
+- **Feito para natural:** ganho de músculo realista por mês, ritmo de peso ajustado ao nível, proteína por refeição (0,4 g/kg em cada) e guia de suplementos pela força da evidência, com acompanhamento diário da creatina.
 - **Check-in do dia:** três toques (sono, energia e dor muscular) e o coach ajusta o treino: tira uma série por exercício em dia ruim, recomenda descanso quando o corpo pede e avisa quando é dia de buscar recordes.
 - **Análise depois do treino:** nota de 0 a 100, recordes, exercícios que evoluíram ou caíram, volume comparado ao último treino igual, esforço médio (RPE), metas semanais batidas, quando cada músculo volta a ficar pronto e a carga exata para a próxima vez.
 - **Registro de alimentação:** alimentos comuns em um toque ou qualquer refeição com macros. O app mostra quanto falta para cada meta e sugere como fechar a proteína do dia.
@@ -114,6 +118,10 @@ As regras seguem as revisões atuais sobre hipertrofia em praticantes naturais:
 - **Frequência:** cada músculo 2× por semana
 - **Amplitude:** preferência por exercícios que alongam o músculo sob carga
 - **Progressão dupla:** subir a carga só quando todas as séries chegam ao topo da faixa
+- **Periodização:** blocos de acúmulo com esforço e volume crescentes e deload planejado a cada 4 a 6 semanas
+- **Proteína:** 1,6 a 2,2 g/kg por dia, com cerca de 0,4 g/kg por refeição em 3 a 6 refeições
+- **Ritmo de ganho:** expectativa de músculo pelo nível de treino (modelo de Alan Aragon) e superávit menor para quem já é avançado
+- **Suplementos:** creatina monoidratada de 3 a 5 g por dia como o único com efeito claro sobre a massa muscular
 
 ## 🛠️ Tecnologia
 

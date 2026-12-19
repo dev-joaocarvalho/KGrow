@@ -170,6 +170,8 @@ data class AppData(
     val water: List<WaterEntry> = emptyList(),
     val checkIns: List<CheckIn> = emptyList(),
     val food: List<FoodEntry> = emptyList(),
+    /** Dias (epochDay) em que a creatina foi tomada. */
+    val creatineDays: Set<Long> = emptySet(),
     val active: Workout? = null,
 )
 
@@ -250,6 +252,8 @@ data class Settings(
     val coachReminders: Boolean = true,
     /** Hora do lembrete; nulo = 1 hora antes do horário em que a pessoa costuma treinar. */
     val reminderHour: Int? = null,
+    /** Refeições por dia, para dividir a proteína. */
+    val mealsPerDay: Int = 4,
 )
 
 const val LB_PER_KG = 2.20462262

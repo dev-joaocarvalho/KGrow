@@ -7,6 +7,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -211,5 +213,13 @@ class ScreenshotTest {
         vm.openRoute.value = Routes.workoutDetail(boosted.id)
         rule.mainClock.advanceTimeBy(3000)
         rule.onRoot().captureRoboImage(File(out, "14-analise.png").path)
+        vm.openRoute.value = Routes.NUTRITION
+        rule.mainClock.advanceTimeBy(2500)
+        repeat(2) {
+            rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.85f, endY = bottom * 0.25f, durationMillis = 2000) }
+            rule.mainClock.advanceTimeBy(600)
+        }
+        rule.mainClock.advanceTimeBy(1500)
+        rule.onRoot().captureRoboImage(File(out, "16-natural.png").path)
     }
 }
