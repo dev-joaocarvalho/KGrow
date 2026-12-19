@@ -210,6 +210,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".reminder.CoachReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".water.BootReceiver"
             android:exported="true">
             <intent-filter>

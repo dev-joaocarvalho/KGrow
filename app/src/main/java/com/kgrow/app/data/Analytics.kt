@@ -8,6 +8,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 val ptBR: Locale = Locale.forLanguageTag("pt-BR")
 private val zone: ZoneId get() = ZoneId.systemDefault()
@@ -137,6 +138,7 @@ fun Settings.fromDisplay(v: Double): Double = if (unit == WeightUnit.LB) v / LB_
 fun fmtNum(v: Double, maxDecimals: Int = 2): String {
     val rounded = (v * 100).roundToInt() / 100.0
     return if (rounded % 1.0 == 0.0) rounded.toLong().toString()
+    else if (maxDecimals <= 0) v.roundToLong().toString()
     else String.format(ptBR, "%.${maxDecimals}f", rounded).trimEnd('0').trimEnd(',')
 }
 
@@ -179,6 +181,7 @@ fun fmtDay(ms: Long): String = ms.toLocalDate().format(dayFmt).replaceFirstChar 
 fun fmtFullDate(ms: Long): String = ms.toLocalDate().format(fullFmt).replaceFirstChar { it.titlecase(ptBR) }
 fun fmtMonth(date: LocalDate): String = date.format(monthFmt).replaceFirstChar { it.titlecase(ptBR) }
 fun fmtShort(ms: Long): String = ms.toLocalDate().format(shortFmt)
+fun fmtTime(ms: Long): String = java.time.Instant.ofEpochMilli(ms).atZone(zone).toLocalTime().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
 
 fun Settings.describeSet(s: WorkoutSet, type: ExerciseType): String = when (type) {
     ExerciseType.WEIGHT_REPS -> "${fmtWeight(s.weight ?: 0.0)} × ${s.reps ?: 0}"

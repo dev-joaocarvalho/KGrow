@@ -168,6 +168,8 @@ data class AppData(
     val workouts: List<Workout> = emptyList(),
     val body: List<BodyEntry> = emptyList(),
     val water: List<WaterEntry> = emptyList(),
+    val checkIns: List<CheckIn> = emptyList(),
+    val food: List<FoodEntry> = emptyList(),
     val active: Workout? = null,
 )
 
@@ -244,6 +246,10 @@ data class Settings(
     val experience: Experience = Experience.INTERMEDIATE,
     val focus: TrainingFocus = TrainingFocus.V_SHAPE,
     val sessionMinutes: Int = 75,
+    /** Notificação diária com o treino do dia (ou o descanso). */
+    val coachReminders: Boolean = true,
+    /** Hora do lembrete; nulo = 1 hora antes do horário em que a pessoa costuma treinar. */
+    val reminderHour: Int? = null,
 )
 
 const val LB_PER_KG = 2.20462262

@@ -89,6 +89,7 @@ class ScreenshotTest {
             body = body,
             water = water,
             favoriteExercises = setOf("lateral_raise_cable", "lat_pulldown", "incline_bench_db"),
+            food = listOf(QuickFoods[2], QuickFoods[2], QuickFoods[7], QuickFoods[0], QuickFoods[1], QuickFoods[3], QuickFoods[4]).mapIndexed { k, f -> f.copy(date = now - (7 - k) * 1800_000L) },
         )
     }
 
@@ -176,5 +177,39 @@ class ScreenshotTest {
         rule.onNodeWithText("Montar meu plano").performClick()
         rule.mainClock.advanceTimeBy(2500)
         com.github.takahirom.roborazzi.captureScreenRoboImage(File(out, "13-objetivo.png").path)
+    }
+
+    /** Coach: check-in do dia e análise depois do treino. */
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    @Test
+    fun coach() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = AppViewModel(app)
+        val now = System.currentTimeMillis()
+        vm.repo.updateData { demoData(now) }
+        vm.repo.updateSettings { it.copy(onboarded = true, userName = "", sex = com.kgrow.app.data.Sex.MALE, birthYear = 2000, heightCm = 178, goal = com.kgrow.app.data.BodyGoal.BULK) }
+        // Último treino com um recorde para a análise ter o que mostrar
+        val last = vm.data.value.workouts.first()
+        val boosted = last.copy(exercises = last.exercises.mapIndexed { k, ex ->
+            if (k == 0) ex.copy(sets = ex.sets.map { s -> if (s.type == SetType.WARMUP) s else s.copy(weight = (s.weight ?: 0.0) + 5.0) }) else ex
+        })
+        vm.repo.updateData { a -> a.copy(workouts = listOf(boosted) + a.workouts.drop(1)) }
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            val settings by vm.settings.collectAsStateWithLifecycle()
+            KGrowTheme(settings) { KGrowApp(vm) }
+        }
+        rule.mainClock.advanceTimeBy(3000)
+        rule.onNodeWithText("Como você está hoje?", substring = true).performClick()
+        rule.mainClock.advanceTimeBy(800)
+        rule.onNodeWithText("Bem").performClick()
+        rule.onNodeWithText("Alta").performClick()
+        rule.onNodeWithText("Nenhuma").performClick()
+        rule.mainClock.advanceTimeBy(1200)
+        com.github.takahirom.roborazzi.captureScreenRoboImage(File(out, "15-checkin.png").path)
+        rule.onNodeWithText("Ajustar treino").performClick()
+        vm.openRoute.value = Routes.workoutDetail(boosted.id)
+        rule.mainClock.advanceTimeBy(3000)
+        rule.onRoot().captureRoboImage(File(out, "14-analise.png").path)
     }
 }

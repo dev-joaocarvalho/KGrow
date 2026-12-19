@@ -47,8 +47,10 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
         val byId = allExercises.associateBy { it.id }
         Recovery.compute(workouts, { byId[it] }, factor = settings.recoveryFactor())
     }
-    val plans = remember(workouts, data.body, allExercises, settings) {
-        DailyPlanner.plans(workouts, allExercises, settings, body = data.body)
+    val checkIn = data.checkInToday()
+    var showCheckIn by remember { mutableStateOf(false) }
+    val plans = remember(workouts, data.body, allExercises, settings, checkIn) {
+        DailyPlanner.plans(workouts, allExercises, settings, body = data.body, checkIn = checkIn)
     }
     val week = remember(workouts, data.body, allExercises, settings) {
         WeekPlanner.plan(workouts, allExercises, settings, data.body)
@@ -97,6 +99,8 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
                         onFree = { vm.startEmptyWorkout(); nav.navigate(Routes.WORKOUT) },
                         onOpenExercise = { nav.navigate(Routes.exercise(it)) },
                         personal = remember(settings, data.body) { settings.profileSummary(data.body) },
+                        checkIn = checkIn,
+                        onCheckIn = { showCheckIn = true },
                     )
                 }
             }
@@ -109,6 +113,7 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
                 val water = remember(data.water) { data.waterToday().sumOf { it.ml } }
                 val waterGoal = settings.waterGoalMl.coerceAtLeast(250)
                 val macros = remember(settings, data.body) { Nutrition.targets(settings, data.body) }
+                val eaten = remember(data.food) { data.foodOn(LocalDate.now()).totals() }
                 val lastWeight = data.body.lastOrNull { it.weightKg != null }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -125,9 +130,10 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         QuickTile(
-                            Icons.Outlined.Restaurant, "Nutrição", macros?.let { "${it.kcal} kcal" } ?: "Configurar",
-                            macros?.let { "P ${it.proteinG} · C ${it.carbsG} · G ${it.fatG}" } ?: settings.goal.label,
-                            null, ProteinColor, Modifier.weight(1f),
+                            Icons.Outlined.Restaurant, "Nutrição",
+                            if (macros == null) "Configurar" else "${eaten.kcal} kcal",
+                            if (macros == null) settings.goal.label else "de ${macros.kcal} · P ${eaten.protein.toInt()}/${macros.proteinG} g",
+                            macros?.let { eaten.kcal / it.kcal.coerceAtLeast(1).toFloat() }, ProteinColor, Modifier.weight(1f),
                         ) { nav.navigate(Routes.NUTRITION) }
                         QuickTile(
                             Icons.Outlined.MonitorWeight, "Peso", lastWeight?.let { settings.fmtWeight(it.weightKg!!) } ?: "Registrar",
@@ -195,6 +201,12 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
             item { Spacer(Modifier.height(24.dp)) }
         }
     }
+    if (showCheckIn) CheckInDialog(
+        current = checkIn,
+        onSave = { vm.saveCheckIn(it); showCheckIn = false },
+        onClear = { vm.clearCheckInToday(); showCheckIn = false },
+        onDismiss = { showCheckIn = false },
+    )
 }
 
 private fun greeting(): String = when (java.time.LocalTime.now().hour) {

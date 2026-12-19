@@ -111,6 +111,8 @@ data class DailyPlan(
     val restRecommended: Boolean,
     val reason: String,
     val adaptation: Adaptation = Adaptation.NONE,
+    /** Prontidão informada no check-in do dia, quando houver. */
+    val readiness: Readiness? = null,
 ) {
     val title get() = if (adaptation.deload) "${template.title} · Deload" else template.title
     val routineId get() = "auto:${template.name}"
@@ -200,6 +202,8 @@ object DailyPlanner {
         body: List<BodyEntry> = emptyList(),
         /** Análise do coach já pronta (a semana planejada reaproveita a dos dados reais). */
         adaptation: Adaptation? = null,
+        /** Check-in de hoje: sono, energia e dor ajustam o volume. */
+        checkIn: CheckIn? = null,
     ): List<DailyPlan> {
         val byId = all.associateBy { it.id }
         val resolve: (String) -> Exercise? = { byId[it] }
@@ -237,13 +241,17 @@ object DailyPlanner {
             score /= wsum
             if (t.name == lastTemplate) score *= 0.55
             if (t == DayTemplate.DELTS_ARMS) score *= 0.9
-            build(t, recovery, weekSets, byId, used, workouts, settings, score, adapt, body)
+            build(t, recovery, weekSets, byId, used, workouts, settings, score, adapt, body, checkIn)
         }.sortedByDescending { it.score }.let { list ->
             val best = list.firstOrNull() ?: return@let list
             val avgReady = best.template.focus.map { recovery[it]?.percent ?: 1f }.average()
-            val rest = trainedToday || avgReady < 0.6
+            val veryLow = checkIn?.readiness == Readiness.VERY_LOW
+            val rest = trainedToday || avgReady < 0.6 || veryLow
             val reason = when {
                 trainedToday -> "Você já treinou hoje. Descansar também faz crescer."
+                veryLow -> "Pelo seu check-in, hoje o corpo pede descanso. Se treinar, o volume já vem reduzido."
+                checkIn?.readiness == Readiness.LOW -> "Dia leve pelo check-in: uma série a menos por exercício. " + reasonFor(best.template, recovery, weekSets)
+                checkIn?.readiness == Readiness.HIGH -> "Dia forte pelo check-in: bom dia para recordes. " + reasonFor(best.template, recovery, weekSets)
                 avgReady < 0.6 -> "Seus músculos ainda estão se recuperando. Um dia de descanso agora rende mais amanhã."
                 else -> reasonFor(best.template, recovery, weekSets)
             }
@@ -271,6 +279,7 @@ object DailyPlanner {
         score: Double,
         adapt: Adaptation,
         body: List<BodyEntry> = emptyList(),
+        checkIn: CheckIn? = null,
     ): DailyPlan {
         val chosen = mutableSetOf<String>()
         val avoidHard = settings.avoidHardBodyweight(body)
@@ -315,6 +324,8 @@ object DailyPlanner {
             if (target != null && (week[slot.muscle] ?: 0.0) > target.last) { sets = (sets - 1).coerceAtLeast(2); reduced = true }
             val before = sets
             sets = Adaptive.adjustSets(sets, slot.muscle, adapt, slot.muscle !in seenMuscles)
+            val light = checkIn?.readiness.let { it == Readiness.LOW || it == Readiness.VERY_LOW }
+            if (light && !adapt.deload) sets = (sets - 1).coerceAtLeast(2)
             if (!adapt.deload) when (settings.experience) {
                 Experience.BEGINNER -> sets = (sets - 1).coerceAtLeast(2)
                 Experience.ADVANCED -> if (slot.muscle in settings.focus.priority && slot.muscle !in seenMuscles) sets++
@@ -361,7 +372,7 @@ object DailyPlanner {
         }
         val working = out.sumOf { it.sets }
         val seconds = out.sumOf { pe -> pe.sets * (45 + pe.prescription.restSec) + pe.warmups * 90 } + 5 * 60
-        return DailyPlan(t, out, (seconds / 60.0).roundToInt(), working, score, false, t.subtitle, adapt)
+        return DailyPlan(t, out, (seconds / 60.0).roundToInt(), working, score, false, t.subtitle, adapt, checkIn?.readiness)
     }
 
     /** Monta o treino a partir do plano, com carga e repetições já preenchidas. */

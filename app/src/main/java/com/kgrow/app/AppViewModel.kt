@@ -44,6 +44,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             settings.collect { WaterReminder.schedule(app, it) }
         }
+        viewModelScope.launch {
+            // O horário do lembrete acompanha quando a pessoa costuma treinar
+            kotlinx.coroutines.flow.combine(settings, data) { s, a -> s to a.workouts }
+                .collect { (s, w) -> com.kgrow.app.reminder.CoachReminder.schedule(app, s, w) }
+        }
     }
 
     private val _celebrations = MutableSharedFlow<Celebration>(extraBufferCapacity = 2)
@@ -475,6 +480,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- Agua ----------
+
+    // ---------- Check-in e alimentação ----------
+
+    fun saveCheckIn(c: CheckIn) = repo.updateData { a ->
+        a.copy(checkIns = (a.checkIns.filterNot { it.day == c.day } + c).takeLast(120))
+    }
+
+    fun clearCheckInToday() = repo.updateData { a ->
+        a.copy(checkIns = a.checkIns.filterNot { it.day == java.time.LocalDate.now().toEpochDay() })
+    }
+
+    fun addFood(f: FoodEntry) {
+        repo.updateData { it.copy(food = (it.food + f.copy(id = newId(), date = System.currentTimeMillis())).takeLast(3000)) }
+        toast("+${f.kcal} kcal · ${fmtNum(f.proteinG, 0)} g de proteína")
+    }
+
+    fun removeFood(id: String) = repo.updateData { a -> a.copy(food = a.food.filterNot { it.id == id }) }
 
     fun addWater(ml: Int) {
         if (ml <= 0) return

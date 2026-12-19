@@ -69,6 +69,8 @@ fun TodayPlanCard(
     onFree: () -> Unit,
     onOpenExercise: (String) -> Unit,
     personal: List<String> = emptyList(),
+    checkIn: CheckIn? = null,
+    onCheckIn: (() -> Unit)? = null,
 ) {
     if (plans.isEmpty()) return
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -125,6 +127,10 @@ fun TodayPlanCard(
                     }
                     Spacer(Modifier.width(12.dp))
                     ReadinessRing(readiness)
+                }
+                if (onCheckIn != null) {
+                    Spacer(Modifier.height(12.dp))
+                    CheckInChip(checkIn, onCheckIn)
                 }
 
                 Spacer(Modifier.height(16.dp))

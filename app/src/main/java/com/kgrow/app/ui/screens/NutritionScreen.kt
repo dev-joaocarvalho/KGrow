@@ -62,6 +62,12 @@ fun NutritionScreen(vm: AppViewModel, nav: NavHostController) {
                 }
             }
 
+            item { SectionTitle("Hoje") }
+            item {
+                val today = remember(data.food) { data.foodOn(LocalDate.now()) }
+                FoodTodayCard(today, t, onAdd = vm::addFood, onRemove = vm::removeFood, onCustom = { dialog = "food" })
+            }
+
             item { SectionTitle("Objetivo") }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -132,6 +138,7 @@ fun NutritionScreen(vm: AppViewModel, nav: NavHostController) {
     }
 
     when (dialog) {
+        "food" -> CustomFoodDialog(onAdd = { vm.addFood(it); dialog = null }, onDismiss = { dialog = null })
         "sex" -> AlertDialog(
             onDismissRequest = { dialog = null },
             title = { Text("Sexo") },
@@ -315,4 +322,144 @@ private fun InfoLine(label: String, value: String) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         Text(value, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
     }
+}
+
+/** O que já foi comido hoje contra as metas, com registro em um toque. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FoodTodayCard(
+    today: List<FoodEntry>,
+    t: MacroTargets?,
+    onAdd: (FoodEntry) -> Unit,
+    onRemove: (String) -> Unit,
+    onCustom: () -> Unit,
+) {
+    val sum = today.totals()
+    var showAll by remember { mutableStateOf(false) }
+    AppCard {
+        if (t != null) {
+            MacroBar("Calorias", sum.kcal.toDouble(), t.kcal.toDouble(), "kcal", MaterialTheme.colorScheme.primary)
+            MacroBar("Proteína", sum.protein, t.proteinG.toDouble(), "g", ProteinColor)
+            MacroBar("Carboidrato", sum.carbs, t.carbsG.toDouble(), "g", CarbColor)
+            MacroBar("Gordura", sum.fat, t.fatG.toDouble(), "g", FatColor)
+            FoodCoach.proteinTip(t.proteinG - sum.protein)?.let { tip ->
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Top) {
+                    Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(16.dp).padding(top = 2.dp), tint = VShapeColor)
+                    Spacer(Modifier.width(6.dp))
+                    Text(tip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (sum.kcal > t.kcal * 1.1) Text(
+                "Passou ${sum.kcal - t.kcal} kcal da meta hoje. Sem drama: amanhã o coach olha a média da semana.",
+                style = MaterialTheme.typography.bodySmall, color = AlmostYellow, modifier = Modifier.padding(top = 6.dp),
+            )
+        } else {
+            Text("${sum.kcal} kcal · ${fmtNum(sum.protein, 0)} g de proteína hoje", style = MaterialTheme.typography.titleSmall)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("REGISTRAR", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            QuickFoods.forEach { f ->
+                Text(
+                    f.name, style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .clickable { onAdd(f) }.padding(horizontal = 10.dp, vertical = 7.dp),
+                )
+            }
+            Text(
+                "+ Outro", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                    .clickable(onClick = onCustom).padding(horizontal = 12.dp, vertical = 7.dp),
+            )
+        }
+        if (today.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Text("REFEIÇÕES DE HOJE", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val list = today.sortedByDescending { it.date }
+            (if (showAll) list else list.take(5)).forEach { f ->
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(f.name, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "${fmtTime(f.date)} · ${f.kcal} kcal · P ${fmtNum(f.proteinG, 0)} · C ${fmtNum(f.carbsG, 0)} · G ${fmtNum(f.fatG, 0)}",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = { onRemove(f.id) }) { Icon(Icons.Outlined.Close, "Remover", Modifier.size(18.dp)) }
+                }
+            }
+            if (list.size > 5) TextButton(onClick = { showAll = !showAll }) { Text(if (showAll) "Mostrar menos" else "Ver todas (${list.size})") }
+        }
+    }
+}
+
+@Composable
+private fun MacroBar(label: String, value: Double, target: Double, unit: String, color: Color) {
+    val p by androidx.compose.animation.core.animateFloatAsState(
+        (value / target.coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f),
+        androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 120f), label = "macro",
+    )
+    Column(Modifier.padding(vertical = 4.dp)) {
+        Row {
+            Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+            Text(
+                "${fmtNum(value, 0)} / ${fmtNum(target, 0)} $unit",
+                style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+                color = if (value >= target * 0.95) color else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(color.copy(alpha = 0.15f))) {
+            Box(Modifier.fillMaxWidth(p).fillMaxHeight().clip(CircleShape).background(color))
+        }
+    }
+}
+
+@Composable
+private fun CustomFoodDialog(onAdd: (FoodEntry) -> Unit, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var kcal by remember { mutableStateOf("") }
+    var p by remember { mutableStateOf("") }
+    var c by remember { mutableStateOf("") }
+    var f by remember { mutableStateOf("") }
+    // Sem calorias informadas, calcula pelos macros (4/4/9 kcal por grama)
+    val auto = ((parseNum(p) ?: 0.0) * 4 + (parseNum(c) ?: 0.0) * 4 + (parseNum(f) ?: 0.0) * 9).toInt()
+    val total = kcal.toIntOrNull() ?: auto
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Registrar alimento") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Nome") }, singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MiniNum("Proteína", p, Modifier.weight(1f)) { p = it }
+                    MiniNum("Carbo", c, Modifier.weight(1f)) { c = it }
+                    MiniNum("Gordura", f, Modifier.weight(1f)) { f = it }
+                }
+                OutlinedTextField(
+                    kcal, { kcal = it.filter(Char::isDigit).take(5) }, Modifier.fillMaxWidth(),
+                    label = { Text("Calorias") }, placeholder = { Text(if (auto > 0) "$auto (pelos macros)" else "") },
+                    suffix = { Text("kcal") }, singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onAdd(FoodEntry(name = name.ifBlank { "Refeição" }, kcal = total, proteinG = parseNum(p) ?: 0.0, carbsG = parseNum(c) ?: 0.0, fatG = parseNum(f) ?: 0.0)) },
+                enabled = total > 0,
+            ) { Text("Adicionar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    )
+}
+
+@Composable
+private fun MiniNum(label: String, value: String, modifier: Modifier, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value, { onChange(it.take(5)) }, modifier, label = { Text(label) }, suffix = { Text("g") }, singleLine = true,
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal),
+    )
 }

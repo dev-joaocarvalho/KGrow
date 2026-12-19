@@ -183,6 +183,10 @@ fun WorkoutDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
                 Text(fmtFullDate(w.startedAt), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             item {
+                val review = remember(w, data.workouts, settings) { Coach.review(w, data.workouts, { vm.exercise(it, data) }, settings) }
+                WorkoutReviewCard(review)
+            }
+            item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatTile("Duração", fmtDurationShort(w.durationMillis()), Modifier.weight(1f), Icons.Outlined.Timer)
                     StatTile("Volume", settings.fmtVolume(w.volume(settings.countWarmupInVolume)), Modifier.weight(1f), Icons.Outlined.FitnessCenter)

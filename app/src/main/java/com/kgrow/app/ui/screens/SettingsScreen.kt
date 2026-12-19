@@ -4,6 +4,8 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
@@ -95,6 +97,10 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                     SettingRow(Icons.Outlined.Person, "Seu nome", s.userName.ifBlank { "Toque para definir" }) { dialog = "name" }
                     SettingRow(Icons.Outlined.Flag, "Meta semanal", "${s.weeklyGoal} treinos por semana") { dialog = "goal" }
                     SettingRow(Icons.Outlined.Restaurant, "Nutrição e objetivo", s.goal.label) { nav.navigate(Routes.NUTRITION) }
+                    SettingRow(Icons.Outlined.School, "Nível", s.experience.label) { dialog = "experience" }
+                    SettingRow(Icons.Outlined.CenterFocusStrong, "Foco do treino", s.focus.label) { dialog = "focus" }
+                    SettingRow(Icons.Outlined.HourglassTop, "Tempo por treino", "${s.sessionMinutes} min") { dialog = "minutes" }
+                    SettingRow(Icons.Outlined.Replay, "Refazer configuração inicial", "") { set { it.copy(onboarded = false) } }
                 }
             }
 
@@ -168,6 +174,8 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                     SettingRow(Icons.Outlined.Timer, "Descanso padrão", fmtSeconds(s.defaultRest)) { dialog = "rest" }
                     SwitchRow("Iniciar descanso ao concluir série", s.autoStartRest) { v -> set { it.copy(autoStartRest = v) } }
                     SwitchRow("Notificação do descanso", s.restNotification) { v -> set { it.copy(restNotification = v) } }
+                    SwitchRow("Lembrete do treino do dia", s.coachReminders) { v -> set { it.copy(coachReminders = v) } }
+                    if (s.coachReminders) SettingRow(Icons.Outlined.Alarm, "Horário do lembrete", s.reminderHour?.let { "${it}h" } ?: "Automático") { dialog = "reminder" }
                     SwitchRow("Vibrar", s.vibrate) { v -> set { it.copy(vibrate = v) } }
                     SwitchRow("Manter tela ligada durante o treino", s.keepScreenOn) { v -> set { it.copy(keepScreenOn = v) } }
                     SwitchRow("Mostrar coluna \"anterior\"", s.showPrevious) { v -> set { it.copy(showPrevious = v) } }
@@ -249,6 +257,15 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
     }
 
     when (dialog) {
+        "experience" -> ChoiceDialog("Nível", Experience.entries.map { it.label to it.detail }, s.experience.ordinal, { i -> set { it.copy(experience = Experience.entries[i]) } }) { dialog = null }
+        "focus" -> ChoiceDialog("Foco do treino", TrainingFocus.entries.map { it.label to it.detail }, s.focus.ordinal, { i -> set { it.copy(focus = TrainingFocus.entries[i]) } }) { dialog = null }
+        "minutes" -> ChoiceDialog("Tempo por treino", listOf(45, 60, 75, 90).map { "$it min" to "" }, listOf(45, 60, 75, 90).indexOf(s.sessionMinutes), { i -> set { it.copy(sessionMinutes = listOf(45, 60, 75, 90)[i]) } }) { dialog = null }
+        "reminder" -> ChoiceDialog(
+            "Horário do lembrete",
+            listOf("Automático" to "1 hora antes do horário em que você costuma treinar") + (6..21).map { "${it}h" to "" },
+            s.reminderHour?.let { it - 5 } ?: 0,
+            { i -> set { it.copy(reminderHour = if (i == 0) null else i + 5) } },
+        ) { dialog = null }
         "name" -> TextInputDialog("Seu nome", s.userName, "Nome", onConfirm = { v -> set { it.copy(userName = v) } }, onDismiss = { dialog = null })
         "goal" -> TextInputDialog("Meta semanal", s.weeklyGoal.toString(), "Treinos por semana",
             onConfirm = { v -> v.toIntOrNull()?.let { n -> set { it.copy(weeklyGoal = n.coerceIn(1, 14)) } } }, onDismiss = { dialog = null }, keyboardType = KeyboardType.Number)
@@ -334,3 +351,30 @@ fun HueColorDialog(initial: Color, onPick: (Long) -> Unit, onDismiss: () -> Unit
     )
 }
 
+
+/** Lista de opções com descrição; fecha ao escolher. */
+@Composable
+private fun ChoiceDialog(title: String, options: List<Pair<String, String>>, selected: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                options.forEachIndexed { i, (label, detail) ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { onPick(i); onDismiss() }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(i == selected, { onPick(i); onDismiss() })
+                        Column(Modifier.weight(1f)) {
+                            Text(label, style = MaterialTheme.typography.bodyLarge)
+                            if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Fechar") } },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    )
+}
