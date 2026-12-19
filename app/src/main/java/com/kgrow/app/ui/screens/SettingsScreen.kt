@@ -95,11 +95,11 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
             item {
                 AppCard(padding = 0.dp) {
                     SettingRow(Icons.Outlined.Person, "Seu nome", s.userName.ifBlank { "Toque para definir" }) { dialog = "name" }
-                    SettingRow(Icons.Outlined.Flag, "Meta semanal", "${s.weeklyGoal} treinos por semana") { dialog = "goal" }
+                    SettingRow(Icons.Outlined.Flag, "Meta semanal", "${s.weeklyGoal} treinos por semana" + recHint(s.weeklyGoal, Blueprint.days(s).value, "")) { dialog = "goal" }
                     SettingRow(Icons.Outlined.Restaurant, "Nutrição e objetivo", s.goal.label) { nav.navigate(Routes.NUTRITION) }
                     SettingRow(Icons.Outlined.School, "Nível", s.experience.label) { dialog = "experience" }
                     SettingRow(Icons.Outlined.CenterFocusStrong, "Foco do treino", s.focus.label) { dialog = "focus" }
-                    SettingRow(Icons.Outlined.HourglassTop, "Tempo por treino", "${s.sessionMinutes} min") { dialog = "minutes" }
+                    SettingRow(Icons.Outlined.HourglassTop, "Tempo por treino", "${s.sessionMinutes} min" + recHint(s.sessionMinutes, Blueprint.minutes(s).value, " min")) { dialog = "minutes" }
                     SettingRow(Icons.Outlined.Replay, "Refazer configuração inicial", "") { set { it.copy(onboarded = false) } }
                 }
             }
@@ -259,7 +259,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
     when (dialog) {
         "experience" -> ChoiceDialog("Nível", Experience.entries.map { it.label to it.detail }, s.experience.ordinal, { i -> set { it.copy(experience = Experience.entries[i]) } }) { dialog = null }
         "focus" -> ChoiceDialog("Foco do treino", TrainingFocus.entries.map { it.label to it.detail }, s.focus.ordinal, { i -> set { it.copy(focus = TrainingFocus.entries[i]) } }) { dialog = null }
-        "minutes" -> ChoiceDialog("Tempo por treino", listOf(45, 60, 75, 90).map { "$it min" to "" }, listOf(45, 60, 75, 90).indexOf(s.sessionMinutes), { i -> set { it.copy(sessionMinutes = listOf(45, 60, 75, 90)[i]) } }) { dialog = null }
+        "minutes" -> ChoiceDialog("Tempo por treino", listOf(45, 60, 75, 90).map { "$it min" to if (it == Blueprint.minutes(s).value) "Recomendado para o seu nível" else "" }, listOf(45, 60, 75, 90).indexOf(s.sessionMinutes), { i -> set { it.copy(sessionMinutes = listOf(45, 60, 75, 90)[i]) } }) { dialog = null }
         "reminder" -> ChoiceDialog(
             "Horário do lembrete",
             listOf("Automático" to "1 hora antes do horário em que você costuma treinar") + (6..21).map { "${it}h" to "" },
@@ -378,3 +378,6 @@ private fun ChoiceDialog(title: String, options: List<Pair<String, String>>, sel
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     )
 }
+
+/** Mostra se o valor é o recomendado pela ciência para o perfil, ou qual seria. */
+private fun recHint(value: Int, rec: Int, unit: String) = if (value == rec) " · recomendado" else " · ideal: $rec$unit"

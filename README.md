@@ -40,13 +40,19 @@
     <td align="center"><img src="docs/screenshots/10-personal.png" width="200" alt="Personal"><br><sub><b>Semana planejada e troca inteligente</b></sub></td>
     <td align="center"><img src="docs/screenshots/09-academia.png" width="200" alt="Minha academia"><br><sub><b>Minha academia</b></sub></td>
     <td align="center"><img src="docs/screenshots/11-nutricao.png" width="200" alt="Nutrição"><br><sub><b>Metas de nutrição</b></sub></td>
-    <td align="center"><img src="docs/screenshots/12-boas-vindas.png" width="200" alt="Primeiro acesso"><br><sub><b>Primeiro acesso guiado</b></sub></td>
+    <td align="center"><img src="docs/screenshots/16-natural.png" width="200" alt="Natural"><br><sub><b>Expectativa natural e suplementos</b></sub></td>
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/14-analise.png" width="200" alt="Análise do treino"><br><sub><b>Análise do coach após o treino</b></sub></td>
     <td align="center"><img src="docs/screenshots/15-checkin.png" width="200" alt="Check-in do dia"><br><sub><b>Check-in que ajusta o treino</b></sub></td>
-    <td align="center"><img src="docs/screenshots/13-objetivo.png" width="200" alt="Objetivo"><br><sub><b>Objetivo e perfil</b></sub></td>
-    <td align="center"><img src="docs/screenshots/16-natural.png" width="200" alt="Natural"><br><sub><b>Expectativa natural e suplementos</b></sub></td>
+    <td align="center"><img src="docs/screenshots/19-regras.png" width="200" alt="Regras do plano"><br><sub><b>Regras do plano, com seus números</b></sub></td>
+    <td align="center"><img src="docs/screenshots/12-boas-vindas.png" width="200" alt="Primeiro acesso"><br><sub><b>Primeiro acesso guiado</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/13-objetivo.png" width="200" alt="Objetivo recomendado"><br><sub><b>Objetivo recomendado pela ciência</b></sub></td>
+    <td align="center"><img src="docs/screenshots/17-rotina.png" width="200" alt="Rotina ideal"><br><sub><b>Dias e tempo ideais para você</b></sub></td>
+    <td align="center"><img src="docs/screenshots/18-plano.png" width="200" alt="Plano pronto"><br><sub><b>Plano pronto para seguir</b></sub></td>
+    <td></td>
   </tr>
 </table>
 
@@ -59,6 +65,7 @@
 - **Próxima série guiada:** durante o treino, uma faixa mostra sempre o que fazer agora, com carga e faixa de repetições.
 - **Treino perfeito do dia:** o cartão principal mostra prontidão dos músculos, duração, séries e nota de estímulo, e escolhe sempre os exercícios com maior potencial de hipertrofia disponíveis.
 - **Metas de nutrição:** calorias, proteína, carboidrato, gordura, fibras e água calculadas por sexo, idade, altura, peso, atividade e objetivo (bulking, cutting, recomposição ou manutenção). Com 2 semanas de pesagens, o coach ajusta as calorias pelo seu ritmo real de peso.
+- **Plano recomendado pela ciência:** no primeiro acesso o app já marca o objetivo ideal para o seu corpo (bulking limpo, cutting ou recomposição, pelo IMC e pelo nível), os dias por semana e o tempo de treino que mais fazem crescer, explicando o porquê com os estudos. No fim mostra o treino de cada dia da semana, exercício por exercício, e as regras para seguir: volume, esforço, repetições, progressão, descanso, ciclo, dieta, passos, sono e creatina.
 - **Treino feito para você:** sexo, idade, altura, peso, nível (iniciante a avançado), foco (shape em V, glúteos e pernas ou equilibrado) e tempo por treino mudam volume, recuperação, escolha de exercícios e duração.
 - **Recuperação de cada músculo:** no início, um anel por músculo mostra a porcentagem de recuperação e quanto falta para chegar a 100%, já ajustada pela sua idade, sexo e objetivo.
 - **Ciclos de treino (mesociclos):** blocos de 4 a 6 semanas conforme o nível, com a reserva de repetições caindo e o volume subindo nos músculos prioritários, e deload planejado no fim. Pausas e semanas leves reiniciam o ciclo sozinhas.

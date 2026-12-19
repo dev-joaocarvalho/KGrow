@@ -9,6 +9,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -168,17 +173,44 @@ class ScreenshotTest {
     fun onboarding() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val vm = AppViewModel(app)
-        vm.repo.updateSettings { it.copy(onboarded = false) }
+        vm.repo.updateData { AppData() }
+        vm.repo.updateSettings { Settings(onboarded = false) }
         rule.mainClock.autoAdvance = false
         rule.setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
             KGrowTheme(settings) { KGrowApp(vm) }
         }
+        fun shot(name: String) = com.github.takahirom.roborazzi.captureScreenRoboImage(File(out, name).path)
+        fun next(wait: Long = 1500) {
+            rule.onNodeWithText("Continuar").performClick()
+            rule.mainClock.advanceTimeBy(wait)
+        }
         rule.mainClock.advanceTimeBy(2500)
-        com.github.takahirom.roborazzi.captureScreenRoboImage(File(out, "12-boas-vindas.png").path)
+        shot("12-boas-vindas.png")
         rule.onNodeWithText("Montar meu plano").performClick()
-        rule.mainClock.advanceTimeBy(2500)
-        com.github.takahirom.roborazzi.captureScreenRoboImage(File(out, "13-objetivo.png").path)
+        rule.mainClock.advanceTimeBy(1500)
+        rule.onNodeWithText("Masculino").performClick()
+        rule.onNode(hasSetTextAction() and hasText("Idade")).performTextInput("27")
+        rule.onNode(hasSetTextAction() and hasText("Altura")).performTextInput("178")
+        rule.onNode(hasSetTextAction() and hasText("Peso")).performTextInput("79")
+        rule.onNodeWithText("Moderado").performClick()
+        rule.mainClock.advanceTimeBy(800)
+        next() // nível
+        next(2500) // objetivo
+        shot("13-objetivo.png")
+        next() // foco
+        next(2500) // rotina
+        shot("17-rotina.png")
+        next() // academia
+        next(3000) // plano
+        shot("18-plano.png")
+        val plan = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Seu plano está pronto")))
+        repeat(2) {
+            plan.performTouchInput { swipeUp(startY = bottom * 0.85f, endY = bottom * 0.2f, durationMillis = 2000) }
+            rule.mainClock.advanceTimeBy(600)
+        }
+        rule.mainClock.advanceTimeBy(1500)
+        shot("19-regras.png")
     }
 
     /** Coach: check-in do dia e análise depois do treino. */

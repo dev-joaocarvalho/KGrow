@@ -260,7 +260,7 @@ fun CycleCard(c: CycleWeek) {
 }
 
 @Composable
-private fun CycleStat(label: String, value: String, modifier: Modifier) {
+fun CycleStat(label: String, value: String, modifier: Modifier) {
     Column(modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f)).padding(10.dp)) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -303,5 +303,30 @@ fun WeeklyReportCard(r: WeeklyReport, compact: Boolean = false, onClick: (() -> 
             "Ver relatório completo", style = MaterialTheme.typography.labelLarge, color = primary, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(top = 10.dp),
         )
+    }
+}
+
+/** Ícone de cada regra do plano. */
+private fun ruleIcon(title: String): ImageVector = when (title) {
+    "Volume" -> Icons.Outlined.BarChart
+    "Esforço" -> Icons.Outlined.LocalFireDepartment
+    "Repetições" -> Icons.Outlined.Repeat
+    "Progressão" -> Icons.Outlined.Insights
+    "Descanso" -> Icons.Outlined.Timer
+    "Ciclo" -> Icons.Outlined.Autorenew
+    "Dieta" -> Icons.Outlined.Restaurant
+    "Passos" -> Icons.Outlined.Hiking
+    "Sono" -> Icons.Outlined.Bedtime
+    else -> Icons.Outlined.Science
+}
+
+/** As regras do plano recomendado: o que a pessoa precisa seguir para crescer. */
+@Composable
+fun PlanRulesCard(rules: List<PlanRule>, title: String = "SIGA SÓ ISTO", subtitle: String? = "O resto o app faz sozinho.") {
+    val primary = MaterialTheme.colorScheme.primary
+    AppCard {
+        Text(title, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = primary)
+        if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        rules.forEachIndexed { i, r -> ReviewRow(ruleIcon(r.title), primary, r.title, r.text, Modifier.popIn(40 + i * 40)) }
     }
 }

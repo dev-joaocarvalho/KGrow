@@ -59,6 +59,7 @@ fun HypertrophyScreen(vm: AppViewModel, nav: NavHostController) {
     val adaptation = remember(data.workouts, data.body, all, settings) { Adaptive.analyze(data.workouts, all.associateBy { it.id }, data.body, settings = settings) }
     val cycle = remember(data.workouts, settings) { Periodization.current(data.workouts, settings) }
     val report = remember(data, settings, adaptation) { WeeklyReporter.build(data, { vm.exercise(it, data) }, settings, adaptation) }
+    val rules = remember(settings, data.body) { Blueprint.rules(settings, data.body) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -71,6 +72,7 @@ fun HypertrophyScreen(vm: AppViewModel, nav: NavHostController) {
         ) {
             item(key = "report") { WeeklyReportCard(report) }
             item(key = "cycle") { CycleCard(cycle) }
+            item(key = "plan") { PlanRulesCard(rules, "SEU PLANO", "Regras para crescer com ${settings.weeklyGoal} treinos de ${settings.sessionMinutes} min em ${settings.goal.label.lowercase()}.") }
             item(key = "hero") { HeroCard() }
             item(key = "trends") { TrendsCard(adaptation) }
             item(key = "volume") { WeeklyVolumeCard(data.workouts, { vm.exercise(it, data) }) }
