@@ -105,6 +105,7 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
                 }
             }
 
+            if (settings.homeShowRecovery) item { RecoveryCard(recovery) { nav.navigate(Routes.HYPERTROPHY) } }
             if (!settings.gymConfigured) item { GymSetupCard { nav.navigate(Routes.GYM) } }
             if (data.active == null) item { WeekPlanCard(week) }
 
@@ -155,12 +156,11 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text("Análises", style = MaterialTheme.typography.titleMedium)
-                            Text("Recuperação, volume por músculo e frequência", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Volume por músculo e frequência", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Icon(Icons.Default.KeyboardArrowDown, null, Modifier.graphicsLayer { rotationZ = rot })
                     }
                     if (open) Column(verticalArrangement = Arrangement.spacedBy(sp.gap)) {
-                        if (settings.homeShowRecovery) RecoveryCard(recovery) { nav.navigate(Routes.HYPERTROPHY) }
                         if (settings.homeShowMuscles) WeeklyVolumeCard(workouts, { vm.exercise(it, data) }) { nav.navigate(Routes.HYPERTROPHY) }
                         if (settings.homeShowWeekChart) {
                             val weeks = remember(workouts, weekStart) {

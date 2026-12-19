@@ -15,6 +15,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.Canvas
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -39,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -414,60 +417,64 @@ private fun PlanRow(n: Int, pe: PlannedExercise, settings: Settings, onClick: ()
     }
 }
 
-
-/** Painel de recuperação de cada músculo. */
+/** Recuperação de cada músculo em porcentagem, com quando volta a ficar 100%. */
 @Composable
 fun RecoveryCard(recovery: Map<MuscleGroup, MuscleRecovery>, onClick: (() -> Unit)? = null) {
-    val list = Recovery.tracked.mapNotNull { recovery[it] }
+    val list = Recovery.tracked.map { m -> recovery[m] ?: MuscleRecovery(m, 1f, null, null) }
     val ready = list.count { it.ready }
+    val avg = list.map { it.percent }.average().toFloat()
     AppCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Recuperação muscular", style = MaterialTheme.typography.titleMedium)
-                Text("$ready de ${list.size} prontos para treinar", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (ready == list.size) "Todos os músculos 100% prontos" else "$ready de ${list.size} prontos · média ${(avg * 100).toInt()}%",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Legend(ReadyGreen, "pronto"); Legend(AlmostYellow, "quase"); Legend(TiredRed, "cansado")
-            }
+            if (onClick != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Spacer(Modifier.height(10.dp))
-        list.chunked(2).forEachIndexed { row, pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                pair.forEachIndexed { col, r -> RecoveryCell(r, Modifier.weight(1f), delay = (row * 2 + col) * 45) }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(14.dp))
+        list.chunked(5).forEachIndexed { row, chunk ->
+            if (row > 0) Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth()) {
+                chunk.forEachIndexed { col, r -> RecoveryDial(r, Modifier.weight(1f), delay = (row * 5 + col) * 40) }
+                repeat(5 - chunk.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
 @Composable
-private fun Legend(c: Color, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(c))
-        Spacer(Modifier.width(3.dp))
-        Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun RecoveryCell(r: MuscleRecovery, modifier: Modifier, delay: Int) {
+private fun RecoveryDial(r: MuscleRecovery, modifier: Modifier, delay: Int) {
     val anim = remember { Animatable(0f) }
     LaunchedEffect(r.percent) {
         kotlinx.coroutines.delay(delay.toLong())
-        anim.animateTo(r.percent, tween(650, easing = FastOutSlowInEasing))
+        anim.animateTo(r.percent.coerceIn(0f, 1f), tween(800, easing = FastOutSlowInEasing))
     }
     val c = recoveryColor(r.percent)
-    Column(modifier.padding(vertical = 5.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(r.muscle.label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f), maxLines = 1)
+    val track = MaterialTheme.colorScheme.surfaceContainerHighest
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val st = Stroke(width = 4.5.dp.toPx(), cap = StrokeCap.Round)
+                val inset = st.width / 2
+                val sz = Size(size.width - st.width, size.height - st.width)
+                val tl = Offset(inset, inset)
+                drawArc(track, -90f, 360f, false, tl, sz, style = st)
+                drawArc(c, -90f, 360f * anim.value.coerceAtLeast(0.01f), false, tl, sz, style = st)
+            }
             Text(
-                if (r.ready) "100%" else Recovery.fmtReady(r.readyAt),
-                style = MaterialTheme.typography.labelSmall, color = if (r.ready) c else MaterialTheme.colorScheme.onSurfaceVariant,
+                "${(anim.value * 100).toInt()}%",
+                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                color = if (r.ready) c else MaterialTheme.colorScheme.onSurface,
             )
         }
-        Spacer(Modifier.height(4.dp))
-        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
-            Box(Modifier.fillMaxWidth(anim.value.coerceAtLeast(0.02f)).fillMaxHeight().clip(CircleShape).background(c))
-        }
+        Spacer(Modifier.height(5.dp))
+        Text(r.muscle.label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            if (r.ready) "pronto" else Recovery.fmtReady(r.readyAt),
+            style = MaterialTheme.typography.labelSmall, color = if (r.ready) c else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+        )
     }
 }

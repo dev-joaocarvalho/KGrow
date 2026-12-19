@@ -74,7 +74,11 @@ object Recovery {
     fun fmtReady(readyAt: Long?, now: Long = System.currentTimeMillis()): String {
         if (readyAt == null || readyAt <= now) return "pronto"
         val h = ((readyAt - now) / 3_600_000.0).roundToInt().coerceAtLeast(1)
-        return if (h < 24) "em ${h}h" else "em ${h / 24}d ${h % 24}h"
+        return when {
+            h < 24 -> "em ${h}h"
+            h % 24 == 0 -> "em ${h / 24}d"
+            else -> "em ${h / 24}d ${h % 24}h"
+        }
     }
 }
 

@@ -59,6 +59,7 @@
 - **Treino perfeito do dia:** o cartão principal mostra prontidão dos músculos, duração, séries e nota de estímulo, e escolhe sempre os exercícios com maior potencial de hipertrofia disponíveis.
 - **Metas de nutrição:** calorias, proteína, carboidrato, gordura, fibras e água calculadas por sexo, idade, altura, peso, atividade e objetivo (bulking, cutting, recomposição ou manutenção). Com 2 semanas de pesagens, o coach ajusta as calorias pelo seu ritmo real de peso.
 - **Treino feito para você:** sexo, idade, altura, peso, nível (iniciante a avançado), foco (shape em V, glúteos e pernas ou equilibrado) e tempo por treino mudam volume, recuperação, escolha de exercícios e duração.
+- **Recuperação de cada músculo:** no início, um anel por músculo mostra a porcentagem de recuperação e quanto falta para chegar a 100%, já ajustada pela sua idade, sexo e objetivo.
 - **Check-in do dia:** três toques (sono, energia e dor muscular) e o coach ajusta o treino: tira uma série por exercício em dia ruim, recomenda descanso quando o corpo pede e avisa quando é dia de buscar recordes.
 - **Análise depois do treino:** nota de 0 a 100, recordes, exercícios que evoluíram ou caíram, volume comparado ao último treino igual, esforço médio (RPE), metas semanais batidas, quando cada músculo volta a ficar pronto e a carga exata para a próxima vez.
 - **Registro de alimentação:** alimentos comuns em um toque ou qualquer refeição com macros. O app mostra quanto falta para cada meta e sugere como fechar a proteína do dia.
