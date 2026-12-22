@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A chave da API fica só no aparelho: não vai para o backup nem para um celular novo. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="kgrow-private.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="kgrow-private.xml" />
+    </device-transfer>
+</data-extraction-rules>

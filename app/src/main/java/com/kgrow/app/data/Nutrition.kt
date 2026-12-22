@@ -24,6 +24,11 @@ enum class BodyGoal(val label: String, val detail: String, val kcalFactor: Doubl
     CUT("Cutting", "Secar preservando os músculos", 0.80, 2.3, -0.6),
 }
 
+/** Gasto diário: basal, dia a dia e treinos. */
+data class EnergyBreakdown(val bmr: Double, val daily: Double, val training: Double) {
+    val maintenance get() = bmr + daily + training
+}
+
 data class MacroTargets(
     val kcal: Int,
     val proteinG: Int,
@@ -65,10 +70,7 @@ object Nutrition {
         val weight = currentWeight(s, body) ?: return null
         val age = (LocalDate.now().year - year).coerceIn(14, 90)
 
-        val bmr = 10 * weight + 6.25 * height - 5 * age + if (sex == Sex.MALE) 5 else -161
-        // Musculação: ~5 kcal por minuto, sessões de ~70 min, distribuídas pela semana
-        val training = s.weeklyGoal.coerceIn(0, 7) * 70 * 5.0 / 7
-        val maintenance = bmr * s.activity.factor + training
+        val maintenance = energy(sex, weight, height, age, s.activity, s.weeklyGoal).maintenance
 
         val notes = mutableListOf<String>()
         val goal = s.goal
@@ -116,6 +118,16 @@ object Nutrition {
             maintenance = (maintenance / 10).roundToInt() * 10, weightKg = weight,
             adjustment = adjustment, trendKgPerWeek = trend, targetKgPerWeek = target, notes = notes,
         )
+    }
+
+    /**
+     * Gasto do dia em partes. Basal por Mifflin-St Jeor; a atividade fora da academia multiplica o basal;
+     * a musculação soma ~5 kcal por minuto em sessões de ~70 min, distribuídas pela semana.
+     */
+    fun energy(sex: Sex, weightKg: Double, heightCm: Int, age: Int, activity: ActivityLevel, weeklyTrainings: Int): EnergyBreakdown {
+        val bmr = 10 * weightKg + 6.25 * heightCm - 5 * age + if (sex == Sex.MALE) 5 else -161
+        val training = weeklyTrainings.coerceIn(0, 7) * 70 * 5.0 / 7
+        return EnergyBreakdown(bmr, bmr * (activity.factor - 1), training)
     }
 
     /** Variação de peso em kg por semana, se houver pesagens suficientes nas últimas 3 semanas. */

@@ -254,4 +254,68 @@ class ScreenshotTest {
         rule.mainClock.advanceTimeBy(1500)
         rule.onRoot().captureRoboImage(File(out, "16-natural.png").path)
     }
+
+    /** Calculadora de dieta e a leitura de uma refeição por foto. */
+    @Test
+    fun diet() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = AppViewModel(app)
+        val now = System.currentTimeMillis()
+        vm.repo.updateData { demoData(now) }
+        vm.repo.updateSettings { it.copy(onboarded = true, userName = "", sex = Sex.MALE, birthYear = 2000, heightCm = 178, goal = BodyGoal.BULK, activity = ActivityLevel.LIGHT) }
+
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            val settings by vm.settings.collectAsStateWithLifecycle()
+            KGrowTheme(settings) { KGrowApp(vm) }
+        }
+
+        shoot(vm, Routes.DIET_CALC, "20-calculadora")
+        repeat(2) {
+            rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.85f, endY = bottom * 0.2f, durationMillis = 2000) }
+            rule.mainClock.advanceTimeBy(800)
+        }
+        rule.mainClock.advanceTimeBy(1500)
+        rule.onRoot().captureRoboImage(File(out, "21-calculadora-conta.png").path)
+
+    }
+
+    /** Resultado da leitura de uma refeição por foto, já somando nas metas do dia. */
+    @Test
+    fun mealPhoto() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = AppViewModel(app)
+        vm.repo.updateData { demoData(System.currentTimeMillis()) }
+        vm.repo.updateSettings { it.copy(onboarded = true, sex = Sex.MALE, birthYear = 2000, heightCm = 178, goal = BodyGoal.BULK, activity = ActivityLevel.LIGHT) }
+        val targets = Nutrition.targets(vm.settings.value, vm.data.value.body)
+        val eaten = vm.data.value.foodOn(java.time.LocalDate.now()).totals()
+        val state = MealScan.Done(
+            MealAnalysis(
+                isFood = true, meal = "Arroz, feijão, frango e salada",
+                items = listOf(
+                    FoodItem("Arroz branco", 150.0, 195.0, 3.8, 42.0, 0.4),
+                    FoodItem("Feijão carioca", 100.0, 76.0, 4.8, 13.6, 0.5),
+                    FoodItem("Peito de frango grelhado", 130.0, 213.0, 40.3, 0.0, 4.6),
+                    FoodItem("Salada de alface e tomate", 80.0, 15.0, 0.8, 2.8, 0.2),
+                    FoodItem("Azeite", 5.0, 44.0, 0.0, 0.0, 5.0),
+                ),
+                confidence = "alta",
+                assumptions = "Considerei o frango grelhado com um fio de óleo e um fio de azeite na salada.",
+            ),
+            photo = null,
+        )
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            val settings by vm.settings.collectAsStateWithLifecycle()
+            KGrowTheme(settings) {
+                androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow) {
+                    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().padding(top = 28.dp)) {
+                        com.kgrow.app.ui.components.MealScanContent(state, targets, eaten, { _, _ -> }, {}, {})
+                    }
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(2500)
+        rule.onRoot().captureRoboImage(File(out, "22-foto-refeicao.png").path)
+    }
 }

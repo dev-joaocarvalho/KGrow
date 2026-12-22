@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.kgrow.app.AppViewModel
 import com.kgrow.app.data.*
+import com.kgrow.app.ui.Routes
 import com.kgrow.app.ui.components.*
 import com.kgrow.app.ui.theme.LocalSpacing
 import java.time.LocalDate
@@ -39,6 +40,7 @@ fun NutritionScreen(vm: AppViewModel, nav: NavHostController) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val sp = LocalSpacing.current
     var dialog by remember { mutableStateOf<String?>(null) }
+    val mealPhoto = rememberMealPhoto(vm) { dialog = "apikey" }
     val t = remember(s, data.body) { Nutrition.targets(s, data.body) }
     val weight = Nutrition.currentWeight(s, data.body)
     fun set(block: (Settings) -> Settings) = vm.updateSettings(block)
@@ -62,11 +64,14 @@ fun NutritionScreen(vm: AppViewModel, nav: NavHostController) {
                     )
                 }
             }
+            item {
+                DietCalcLink { nav.navigate(Routes.DIET_CALC) }
+            }
 
             item { SectionTitle("Hoje") }
             item {
                 val today = remember(data.food) { data.foodOn(LocalDate.now()) }
-                FoodTodayCard(today, t, onAdd = vm::addFood, onRemove = vm::removeFood, onCustom = { dialog = "food" })
+                FoodTodayCard(today, t, mealPhoto, onAdd = vm::addFood, onRemove = vm::removeFood, onCustom = { dialog = "food" })
             }
 
             if (t != null) {
@@ -154,8 +159,10 @@ fun NutritionScreen(vm: AppViewModel, nav: NavHostController) {
         }
     }
 
+    MealScanHost(vm)
     when (dialog) {
         "food" -> CustomFoodDialog(onAdd = { vm.addFood(it); dialog = null }, onDismiss = { dialog = null })
+        "apikey" -> ApiKeyDialogHost(vm) { dialog = null }
         "sex" -> AlertDialog(
             onDismissRequest = { dialog = null },
             title = { Text("Sexo") },
@@ -201,7 +208,7 @@ private fun MacroHero(t: MacroTargets, goal: BodyGoal) {
             Column(Modifier.weight(1f)) {
                 Text("META DIÁRIA · ${goal.label.uppercase()}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = primary)
                 Row(verticalAlignment = Alignment.Bottom) {
-                    AnimatedText("${t.kcal}", style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Black))
+                    AnimatedText(String.format(java.util.Locale("pt", "BR"), "%,d", t.kcal), style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Black))
                     Spacer(Modifier.width(6.dp))
                     Text("kcal", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
                 }
@@ -223,7 +230,7 @@ private fun MacroHero(t: MacroTargets, goal: BodyGoal) {
 }
 
 @Composable
-private fun MacroTile(label: String, grams: Int, color: Color, sub: String, modifier: Modifier) {
+internal fun MacroTile(label: String, grams: Int, color: Color, sub: String, modifier: Modifier) {
     Column(
         modifier.clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
@@ -347,6 +354,7 @@ private fun InfoLine(label: String, value: String) {
 private fun FoodTodayCard(
     today: List<FoodEntry>,
     t: MacroTargets?,
+    photo: MealPhoto,
     onAdd: (FoodEntry) -> Unit,
     onRemove: (String) -> Unit,
     onCustom: () -> Unit,
@@ -374,7 +382,9 @@ private fun FoodTodayCard(
             Text("${sum.kcal} kcal · ${fmtNum(sum.protein, 0)} g de proteína hoje", style = MaterialTheme.typography.titleSmall)
         }
         Spacer(Modifier.height(12.dp))
-        Text("REGISTRAR", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        MealPhotoButtons(photo)
+        Spacer(Modifier.height(14.dp))
+        Text("OU REGISTRE RÁPIDO", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             QuickFoods.forEach { f ->

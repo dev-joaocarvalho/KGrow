@@ -42,6 +42,8 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
     val sp = LocalSpacing.current
     var dialog by remember { mutableStateOf<String?>(null) }
     var customColor by remember { mutableStateOf(false) }
+    var keyDialog by remember { mutableStateOf(false) }
+    val anthropicKey by vm.anthropicKey.collectAsStateWithLifecycle()
     var confirmReset by remember { mutableStateOf(false) }
     var showPlates by remember { mutableStateOf(false) }
     fun set(block: (Settings) -> Settings) = vm.updateSettings(block)
@@ -97,6 +99,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                     SettingRow(Icons.Outlined.Person, "Seu nome", s.userName.ifBlank { "Toque para definir" }) { dialog = "name" }
                     SettingRow(Icons.Outlined.Flag, "Meta semanal", "${s.weeklyGoal} treinos por semana" + recHint(s.weeklyGoal, Blueprint.days(s).value, "")) { dialog = "goal" }
                     SettingRow(Icons.Outlined.Restaurant, "Nutrição e objetivo", s.goal.label) { nav.navigate(Routes.NUTRITION) }
+                    SettingRow(Icons.Outlined.PhotoCamera, "Análise de refeição por foto", if (anthropicKey != null) "Chave salva · ${com.kgrow.app.data.ApiKeys.mask(anthropicKey!!)}" else "Configurar chave da API") { keyDialog = true }
                     SettingRow(Icons.Outlined.School, "Nível", s.experience.label) { dialog = "experience" }
                     SettingRow(Icons.Outlined.CenterFocusStrong, "Foco do treino", s.focus.label) { dialog = "focus" }
                     SettingRow(Icons.Outlined.HourglassTop, "Tempo por treino", "${s.sessionMinutes} min" + recHint(s.sessionMinutes, Blueprint.minutes(s).value, " min")) { dialog = "minutes" }
@@ -278,6 +281,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                 if (list.isNotEmpty()) set { it.copy(plates = list) }
             }, onDismiss = { dialog = null })
     }
+    if (keyDialog) ApiKeyDialogHost(vm) { keyDialog = false }
     if (customColor) HueColorDialog(Color(s.accent), onPick = { c -> set { it.copy(accent = c, dynamicColor = false) } }, onDismiss = { customColor = false })
     if (confirmReset) ConfirmDialog("Apagar tudo?", "Todos os treinos, rotinas, exercícios personalizados e medidas serão apagados. Isso não pode ser desfeito.", "Apagar",
         onConfirm = vm::resetAll, onDismiss = { confirmReset = false }, destructive = true)

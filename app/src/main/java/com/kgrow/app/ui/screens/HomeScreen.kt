@@ -49,6 +49,8 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
     }
     val checkIn = data.checkInToday()
     var showCheckIn by remember { mutableStateOf(false) }
+    var keyDialog by remember { mutableStateOf(false) }
+    val mealPhoto = rememberMealPhoto(vm) { keyDialog = true }
     val plans = remember(workouts, data.body, allExercises, settings, checkIn) {
         DailyPlanner.plans(workouts, allExercises, settings, body = data.body, checkIn = checkIn)
     }
@@ -143,6 +145,7 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
                             if (macros == null) "Configurar" else "${eaten.kcal} kcal",
                             if (macros == null) settings.goal.label else "de ${macros.kcal} · P ${eaten.protein.toInt()}/${macros.proteinG} g",
                             macros?.let { eaten.kcal / it.kcal.coerceAtLeast(1).toFloat() }, ProteinColor, Modifier.weight(1f),
+                            action = "Foto" to mealPhoto.camera,
                         ) { nav.navigate(Routes.NUTRITION) }
                         QuickTile(
                             Icons.Outlined.MonitorWeight, "Peso", lastWeight?.let { settings.fmtWeight(it.weightKg!!) } ?: "Registrar",
@@ -215,6 +218,8 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
         onClear = { vm.clearCheckInToday(); showCheckIn = false },
         onDismiss = { showCheckIn = false },
     )
+    MealScanHost(vm)
+    if (keyDialog) ApiKeyDialogHost(vm) { keyDialog = false }
 }
 
 private fun greeting(): String = when (java.time.LocalTime.now().hour) {

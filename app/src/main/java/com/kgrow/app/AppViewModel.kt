@@ -14,6 +14,8 @@ import com.kgrow.app.rest.RestTimer
 import com.kgrow.app.water.WaterReminder
 import com.kgrow.app.ui.components.Celebration
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -497,6 +499,75 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun removeFood(id: String) = repo.updateData { a -> a.copy(food = a.food.filterNot { it.id == id }) }
+
+    // ---------- Refeição por foto ----------
+
+    /** Chave da API da Anthropic, guardada só no aparelho. */
+    val anthropicKey = MutableStateFlow(ApiKeys.anthropic(app))
+
+    fun setAnthropicKey(key: String?) {
+        ApiKeys.setAnthropic(getApplication(), key)
+        anthropicKey.value = ApiKeys.anthropic(getApplication())
+    }
+
+    val mealScan = MutableStateFlow<MealScan>(MealScan.Idle)
+    private var mealPhoto: ByteArray? = null
+    private var mealJob: Job? = null
+
+    fun analyzeMeal(uri: android.net.Uri) {
+        val app = getApplication<Application>()
+        mealJob?.cancel()
+        mealScan.value = MealScan.Loading(null)
+        mealJob = viewModelScope.launch {
+            val jpeg = withContext(Dispatchers.IO) { FoodVision.prepareJpeg(app, uri) }
+            if (jpeg == null) {
+                mealScan.value = MealScan.Failed("Não deu para abrir essa foto. Tente outra.", null, canRetry = false)
+                return@launch
+            }
+            mealPhoto = jpeg
+            runMealAnalysis(null)
+        }
+    }
+
+    /** Analisa a mesma foto de novo, com a correção que a pessoa escreveu. */
+    fun reanalyzeMeal(note: String?) {
+        mealJob?.cancel()
+        mealJob = viewModelScope.launch { runMealAnalysis(note) }
+    }
+
+    private suspend fun runMealAnalysis(note: String?) {
+        val jpeg = mealPhoto ?: return
+        val key = anthropicKey.value
+        if (key == null) {
+            mealScan.value = MealScan.Failed("Configure a chave da API em Ajustes > Análise por foto.", jpeg, canRetry = false)
+            return
+        }
+        mealScan.value = MealScan.Loading(jpeg)
+        mealScan.value = try {
+            val r = withContext(Dispatchers.IO) { FoodVision.analyze(key, jpeg, note) }
+            if (!r.isFood || r.items.isEmpty()) MealScan.Failed("Não encontrei comida nesta foto. Tente uma foto mais de perto, de cima.", jpeg, canRetry = true)
+            else MealScan.Done(r, jpeg)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: FoodVision.VisionException) {
+            MealScan.Failed(e.message ?: "Não deu para analisar agora. Tente de novo.", jpeg, canRetry = true)
+        } catch (e: Exception) {
+            MealScan.Failed("Não deu para analisar agora. Tente de novo.", jpeg, canRetry = true)
+        }
+    }
+
+    fun addMeal(name: String, items: List<FoodItem>) {
+        if (items.isEmpty()) return
+        addFood(items.toEntry(name.ifBlank { "Refeição" }))
+        closeMealScan()
+    }
+
+    fun closeMealScan() {
+        mealJob?.cancel()
+        mealJob = null
+        mealPhoto = null
+        mealScan.value = MealScan.Idle
+    }
 
     fun toggleCreatine() {
         val today = java.time.LocalDate.now().toEpochDay()
