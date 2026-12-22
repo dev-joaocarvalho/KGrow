@@ -84,6 +84,8 @@ jobs:
           cores: 4
           ram-size: 4096M
           disable-animations: true
+          # Sem o teclado na tela, os toques aleatórios não ficam presos nele
+          enable-hw-keyboard: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           script: .github/scripts/aparelho.sh
       # Só repete quando quem caiu foi o emulador; falha do app não ganha segunda chance

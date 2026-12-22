@@ -37,19 +37,60 @@ fi
 
 etapa "Instala o APK final"
 a uninstall "$APP.debug.test" > /dev/null; a uninstall "$APP.debug" > /dev/null; a uninstall "$APP" > /dev/null
-LIMITE=240 a install $APK/release/app-release.apk || { vivo "instalar o APK final"; exit 1; }
+LIMITE=240 a install -g $APK/release/app-release.apk || { vivo "instalar o APK final"; exit 1; }
 a logcat -c
-a shell monkey -p "$APP" -c android.intent.category.LAUNCHER 1 > /dev/null
-sleep 10
-a exec-out screencap -p > aparelho/1-abertura.png
-a shell pidof "$APP" || { vivo "abrir o app"; echo "::error::O APK final não ficou aberto"; status=1; }
+abre() { a shell monkey -p "$APP" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 8; }
+foto() { a exec-out screencap -p > "aparelho/$1.png"; }
+# Onde está um texto (ou a descrição de um ícone) na tela: x1 y1 x2 y2
+acha() {
+  a shell uiautomator dump /sdcard/tela.xml > /dev/null 2>&1
+  a exec-out cat /sdcard/tela.xml | tr '>' '\n' | grep -F -e "text=\"$1\"" -e "content-desc=\"$1\"" | head -1 |
+    sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p'
+}
+# Toca num texto, rolando a tela até ele aparecer
+toca() {
+  local p i
+  for i in 1 2 3 4 5 6; do
+    p=$(acha "$1")
+    if [ -n "$p" ]; then
+      set -- "$1" $p
+      a shell input tap $((($2 + $4) / 2)) $((($3 + $5) / 2)); sleep 2
+      return 0
+    fi
+    [ $i -gt 1 ] && a shell input swipe 384 850 384 550 400
+    sleep 1
+  done
+  vivo "tocar em $1"
+  echo "::error::No APK final, não achei na tela: $1"
+  foto "nao-achei"; a exec-out cat /sdcard/tela.xml > aparelho/nao-achei.xml
+  status=1
+  return 1
+}
+escreve() { toca "$1" && a shell input text "$2" && sleep 1; }
 
-# Sem teclas de sistema: a ideia é ficar dentro do app
+etapa "Primeiro acesso no APK final"
+abre; foto 1-abertura
+toca "Montar meu plano" && toca "Masculino" && escreve "Idade" 25 && escreve "Altura" 178 && escreve "Peso" 78 &&
+  for i in 1 2 3 4 5 6; do toca "Continuar" || break; done && foto 2-plano && toca "Começar a treinar" && foto 3-inicio
+
+etapa "Fecha e abre de novo: os dados ficaram?"
+a shell am force-stop "$APP"
+abre; foto 4-reaberto
+[ -n "$(acha "Começar treino")" ] || { vivo "reabrir o app"; echo "::error::Depois de reabrir, o plano não está lá"; status=1; }
+
+etapa "Passeio pelas telas"
+toca "Exercícios" && foto 5-exercicios
+toca "Treinos" && foto 6-treinos
+toca "Progresso" && foto 7-progresso
+toca "Início" && toca "Começar treino" && foto 8-treino && toca "Concluir série" && foto 9-descanso
+
+# Sem teclas de sistema: a ideia é ficar dentro do app. Queda de outro app (o teclado do Android 8 cai sozinho)
+# não interrompe os toques; o que reprova é o KGrow fechar ou travar, conferido logo abaixo
 etapa "Toques aleatórios"
 LIMITE=720 a shell monkey -p "$APP" -s 7 --throttle 60 --pct-syskeys 0 --pct-anyevent 0 \
-  --ignore-security-exceptions -v 5000 > aparelho/toques.txt 2>&1
+  --ignore-security-exceptions --ignore-crashes --ignore-timeouts -v 5000 > aparelho/toques.txt 2>&1
 code=$?
-a exec-out screencap -p > aparelho/2-depois-dos-toques.png
+a exec-out screencap -p > aparelho/10-depois-dos-toques.png
 a logcat -d > aparelho/logcat.txt
 etapa "Fim dos toques: código $code"
 tail -3 aparelho/toques.txt
