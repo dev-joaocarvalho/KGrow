@@ -51,7 +51,7 @@ class MealPhoto(val camera: () -> Unit, val gallery: () -> Unit)
 @Composable
 fun rememberMealPhoto(vm: AppViewModel, onNeedKey: () -> Unit): MealPhoto {
     val ctx = LocalContext.current
-    val key by vm.anthropicKey.collectAsStateWithLifecycle()
+    val key by vm.visionKey.collectAsStateWithLifecycle()
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
     val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val uri = pending
@@ -370,27 +370,27 @@ fun ApiKeyDialog(current: String?, onSave: (String?) -> Unit, onDismiss: () -> U
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.PhotoCamera, null) },
-        title = { Text("Análise por foto") },
+        title = { Text("Análise por foto, grátis") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "O app usa o Claude, da Anthropic, para reconhecer a comida e estimar porções, calorias e macros. Para isso precisa de uma chave da API sua.",
+                    "O app usa o Gemini, do Google, para reconhecer a comida e estimar porções, calorias e macros. É grátis: só precisa de uma chave sua, que sai em um minuto e não pede cartão.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
-                    "1. Entre no Console da Anthropic e adicione créditos.\n2. Em API Keys, crie uma chave e cole aqui.",
+                    "1. Abra o Google AI Studio e entre com sua conta Google.\n2. Toque em Criar chave de API e copie.\n3. Cole aqui e salve.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "Abrir o Console", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+                    "Abrir o Google AI Studio", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clip(CircleShape).clickable { runCatching { uri.openUri("https://platform.claude.com/settings/keys") } }
+                    modifier = Modifier.clip(CircleShape).clickable { runCatching { uri.openUri(FoodVision.KEY_URL) } }
                         .padding(vertical = 4.dp),
                 )
                 OutlinedTextField(
                     text, { text = it.trim() }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text(if (current != null) "Nova chave (atual ${ApiKeys.mask(current)})" else "Chave da API") },
-                    placeholder = { Text("sk-ant-…") },
+                    placeholder = { Text("Cole a chave aqui") },
                     visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     trailingIcon = {
@@ -400,7 +400,7 @@ fun ApiKeyDialog(current: String?, onSave: (String?) -> Unit, onDismiss: () -> U
                     },
                 )
                 Text(
-                    "Cada foto custa cerca de US$ 0,02 a 0,04 na sua conta da API. A chave fica só neste aparelho e não vai no backup.",
+                    "Sem custo: o plano grátis tem uma cota por dia que dá para várias refeições. No plano grátis o Google pode usar as fotos para melhorar os produtos dele. A chave fica só neste aparelho e não vai no backup.",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -421,11 +421,11 @@ fun ApiKeyDialog(current: String?, onSave: (String?) -> Unit, onDismiss: () -> U
 /** Diálogo da chave ligado ao app: salva, remove e avisa. */
 @Composable
 fun ApiKeyDialogHost(vm: AppViewModel, onDismiss: () -> Unit) {
-    val key by vm.anthropicKey.collectAsStateWithLifecycle()
+    val key by vm.visionKey.collectAsStateWithLifecycle()
     ApiKeyDialog(
         current = key,
         onSave = { k ->
-            vm.setAnthropicKey(k)
+            vm.setVisionKey(k)
             vm.toast(if (k != null) "Chave salva. Agora é só fotografar a refeição." else "Chave removida.")
         },
         onDismiss = onDismiss,

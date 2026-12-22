@@ -71,7 +71,7 @@
 - **Próxima série guiada:** durante o treino, uma faixa mostra sempre o que fazer agora, com carga e faixa de repetições.
 - **Treino perfeito do dia:** o cartão principal mostra prontidão dos músculos, duração, séries e nota de estímulo, e escolhe sempre os exercícios com maior potencial de hipertrofia disponíveis.
 - **Metas de nutrição:** calorias, proteína, carboidrato, gordura, fibras e água calculadas por sexo, idade, altura, peso, atividade e objetivo (bulking, cutting, recomposição ou manutenção). Com 2 semanas de pesagens, o coach ajusta as calorias pelo seu ritmo real de peso.
-- **Refeição por foto:** tire uma foto do prato e o app reconhece cada alimento, estima as porções e calcula calorias, proteína, carboidrato e gordura usando o Claude, da Anthropic. Dá para corrigir a porção de cada item ou contar o que mudou e analisar de novo; ao adicionar, tudo entra nas metas do dia.
+- **Refeição por foto:** tire uma foto do prato e o app reconhece cada alimento, estima as porções e calcula calorias, proteína, carboidrato e gordura usando o Gemini, do Google, no plano grátis: basta uma chave gratuita do Google AI Studio, sem cartão. Dá para corrigir a porção de cada item ou contar o que mudou e analisar de novo; ao adicionar, tudo entra nas metas do dia.
 - **Calculadora de dieta:** mostra a conta passo a passo (metabolismo basal, dia a dia, treinos, objetivo e macros), o ritmo de peso esperado e quanto comer por refeição. Simule outro peso, objetivo ou rotina e use o resultado como suas metas com um toque.
 - **Plano recomendado pela ciência:** no primeiro acesso o app já marca o objetivo ideal para o seu corpo (bulking limpo, cutting ou recomposição, pelo IMC e pelo nível), os dias por semana e o tempo de treino que mais fazem crescer, explicando o porquê com os estudos. No fim mostra o treino de cada dia da semana, exercício por exercício, e as regras para seguir: volume, esforço, repetições, progressão, descanso, ciclo, dieta, passos, sono e creatina.
 - **Treino feito para você:** sexo, idade, altura, peso, nível (iniciante a avançado), foco (shape em V, glúteos e pernas ou equilibrado) e tempo por treino mudam volume, recuperação, escolha de exercícios e duração.
@@ -121,7 +121,7 @@ Mapa de calor de frequência, volume semanal, séries por músculo, 1RM estimado
 Tema **AMOLED** (preto puro), menu pílula de vidro fosco, cor de destaque personalizável (o ícone do app acompanha), Material You, animações fluidas e transições com direção e profundidade.
 
 ### 🔒 Privacidade
-Sem conta e sem anúncios: tudo fica salvo no celular, com **backup em JSON** para exportar e importar. A internet só é usada na **refeição por foto**, se você configurar sua própria chave da API: a foto vai para a API da Anthropic e a chave fica só no aparelho, fora dos backups.
+Sem conta e sem anúncios: tudo fica salvo no celular, com **backup em JSON** para exportar e importar. A internet só é usada na **refeição por foto**, se você configurar sua chave grátis do Google AI Studio: a foto vai para a API do Gemini sem ficar guardada lá, e a chave fica só no aparelho, fora dos backups. No plano grátis o Google pode usar o conteúdo enviado para melhorar os produtos dele.
 
 ## 🧬 Base científica
 
@@ -146,7 +146,7 @@ As regras seguem as revisões atuais sobre hipertrofia em praticantes naturais:
 | UI | Jetpack Compose + Material 3, Navigation Compose |
 | Estado | ViewModel + `StateFlow` |
 | Persistência | JSON local com `kotlinx.serialization`, gravação atômica e cópia `.bak` |
-| Integrações | Health Connect, Glance (widgets), AlarmManager, serviço em primeiro plano, API do Claude (SDK Java da Anthropic) para ler refeições por foto |
+| Integrações | Health Connect, Glance (widgets), AlarmManager, serviço em primeiro plano, API do Gemini (plano grátis, Interactions API via HTTP) para ler refeições por foto |
 | Build | Gradle 8.14 (Kotlin DSL), AGP 8.12, R8 com minificação e remoção de recursos |
 | CI/CD | GitHub Actions: cada push na `main` gera e publica um APK assinado |
 | Screenshots | Robolectric + Roborazzi, renderizando as telas reais sem emulador |

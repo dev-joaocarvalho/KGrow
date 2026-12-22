@@ -97,7 +97,6 @@ dependencies {
     implementation("androidx.health.connect:connect-client:1.1.0")
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
-    implementation("com.anthropic:anthropic-java:3.24.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     // Screenshots das telas para o README, gerados sem emulador (Robolectric + Roborazzi)

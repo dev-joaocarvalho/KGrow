@@ -43,7 +43,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
     var dialog by remember { mutableStateOf<String?>(null) }
     var customColor by remember { mutableStateOf(false) }
     var keyDialog by remember { mutableStateOf(false) }
-    val anthropicKey by vm.anthropicKey.collectAsStateWithLifecycle()
+    val visionKey by vm.visionKey.collectAsStateWithLifecycle()
     var confirmReset by remember { mutableStateOf(false) }
     var showPlates by remember { mutableStateOf(false) }
     fun set(block: (Settings) -> Settings) = vm.updateSettings(block)
@@ -99,7 +99,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                     SettingRow(Icons.Outlined.Person, "Seu nome", s.userName.ifBlank { "Toque para definir" }) { dialog = "name" }
                     SettingRow(Icons.Outlined.Flag, "Meta semanal", "${s.weeklyGoal} treinos por semana" + recHint(s.weeklyGoal, Blueprint.days(s).value, "")) { dialog = "goal" }
                     SettingRow(Icons.Outlined.Restaurant, "Nutrição e objetivo", s.goal.label) { nav.navigate(Routes.NUTRITION) }
-                    SettingRow(Icons.Outlined.PhotoCamera, "Análise de refeição por foto", if (anthropicKey != null) "Chave salva · ${com.kgrow.app.data.ApiKeys.mask(anthropicKey!!)}" else "Configurar chave da API") { keyDialog = true }
+                    SettingRow(Icons.Outlined.PhotoCamera, "Análise de refeição por foto", if (visionKey != null) "Grátis com Gemini · chave ${com.kgrow.app.data.ApiKeys.mask(visionKey!!)}" else "Grátis: configurar a chave do Google") { keyDialog = true }
                     SettingRow(Icons.Outlined.School, "Nível", s.experience.label) { dialog = "experience" }
                     SettingRow(Icons.Outlined.CenterFocusStrong, "Foco do treino", s.focus.label) { dialog = "focus" }
                     SettingRow(Icons.Outlined.HourglassTop, "Tempo por treino", "${s.sessionMinutes} min" + recHint(s.sessionMinutes, Blueprint.minutes(s).value, " min")) { dialog = "minutes" }

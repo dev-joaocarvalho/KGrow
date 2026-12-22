@@ -6,30 +6,25 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
-import android.util.Base64
-import com.anthropic.client.okhttp.AnthropicOkHttpClient
-import com.anthropic.core.JsonValue
-import com.anthropic.errors.AnthropicIoException
-import com.anthropic.errors.AnthropicServiceException
-import com.anthropic.errors.BadRequestException
-import com.anthropic.errors.InternalServerException
-import com.anthropic.errors.OverloadedException
-import com.anthropic.errors.PermissionDeniedException
-import com.anthropic.errors.RateLimitException
-import com.anthropic.errors.ServiceUnavailableException
-import com.anthropic.errors.UnauthorizedException
-import com.anthropic.models.beta.AnthropicBeta
-import com.anthropic.models.beta.messages.BetaBase64ImageSource
-import com.anthropic.models.beta.messages.BetaContentBlockParam
-import com.anthropic.models.beta.messages.BetaJsonOutputFormat
-import com.anthropic.models.beta.messages.BetaOutputConfig
-import com.anthropic.models.beta.messages.BetaStopReason
-import com.anthropic.models.beta.messages.MessageCreateParams
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import java.io.ByteArrayOutputStream
-import java.time.Duration
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Base64
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -68,16 +63,23 @@ fun List<FoodItem>.toEntry(name: String) = FoodEntry(
 )
 
 /**
- * Lê uma foto de refeição com o Claude e devolve os alimentos, as porções e os macros.
- * A chave da API é da própria pessoa e fica só no aparelho (veja [ApiKeys]).
+ * Lê uma foto de refeição com o Gemini, do Google, no plano grátis, e devolve os alimentos,
+ * as porções e os macros. A chave é da própria pessoa, grátis, e fica só no aparelho (veja [ApiKeys]).
  */
 object FoodVision {
 
-    const val MODEL = "claude-opus-5-5"
+    /**
+     * Modelos do plano grátis, do preferido ao reserva. Cada modelo tem a própria cota do dia:
+     * se a de um acabar (ou ele sair do ar), o próximo assume e a foto continua sendo lida.
+     */
+    val MODELS = listOf("gemini-helium", "gemini-3.8-flash", "gemini-flash-lite-latest")
+
+    const val KEY_URL = "https://aistudio.google.com/apikey"
+    private const val BASE_URL = "https://generativelanguage.googleapis.com"
 
     class VisionException(message: String) : Exception(message)
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     private const val SYSTEM = """Você é um nutricionista que estima calorias e macronutrientes a partir de fotos de refeições.
 Identifique cada alimento visível e estime a porção em gramas pelo tamanho no prato, pelos talheres, pelas mãos e pelas embalagens.
@@ -91,112 +93,180 @@ Em "confidence", use "alta" quando os alimentos e as porções estão claros, "m
 Se a foto não mostrar comida nem bebida, responda com is_food false e items vazio."""
 
     /** Formato fixo da resposta: o app lê os números direto, sem interpretar texto. */
-    private val schema: BetaJsonOutputFormat.Schema by lazy {
-        fun num() = mapOf("type" to "number")
-        fun str() = mapOf("type" to "string")
-        val item = mapOf(
-            "type" to "object",
-            "properties" to mapOf(
-                "name" to str(), "grams" to num(), "kcal" to num(),
-                "protein_g" to num(), "carbs_g" to num(), "fat_g" to num(),
-            ),
-            "required" to listOf("name", "grams", "kcal", "protein_g", "carbs_g", "fat_g"),
-            "additionalProperties" to false,
-        )
-        BetaJsonOutputFormat.Schema.builder()
-            .putAdditionalProperty("type", JsonValue.from("object"))
-            .putAdditionalProperty(
-                "properties",
-                JsonValue.from(
-                    mapOf(
-                        "is_food" to mapOf("type" to "boolean"),
-                        "meal" to str(),
-                        "items" to mapOf("type" to "array", "items" to item),
-                        "confidence" to mapOf("type" to "string", "enum" to listOf("alta", "média", "baixa")),
-                        "assumptions" to str(),
-                    ),
-                ),
-            )
-            .putAdditionalProperty("required", JsonValue.from(listOf("is_food", "meal", "items", "confidence", "assumptions")))
-            .putAdditionalProperty("additionalProperties", JsonValue.from(false))
-            .build()
-    }
-
-    /** Chamada bloqueante: rode fora da thread principal. */
-    fun analyze(apiKey: String, jpeg: ByteArray, note: String?, baseUrl: String? = null): MealAnalysis {
-        val client = AnthropicOkHttpClient.builder()
-            .apiKey(apiKey)
-            .timeout(Duration.ofSeconds(120))
-            .apply { if (baseUrl != null) baseUrl(baseUrl).maxRetries(0) }
-            .build()
-        try {
-            val image = BetaBase64ImageSource.builder()
-                .data(Base64.encodeToString(jpeg, Base64.NO_WRAP))
-                .mediaType(BetaBase64ImageSource.MediaType.IMAGE_JPEG)
-                .build()
-            val ask = buildString {
-                append("Estime os alimentos, as porções e os macros desta refeição.")
-                if (!note.isNullOrBlank()) append("\nObservação da pessoa sobre a refeição: ").append(note.trim())
+    private val schema: JsonObject by lazy {
+        val numFields = listOf("grams", "kcal", "protein_g", "carbs_g", "fat_g")
+        buildJsonObject {
+            put("type", "object")
+            putJsonObject("properties") {
+                putJsonObject("is_food") { put("type", "boolean") }
+                putJsonObject("meal") { put("type", "string") }
+                putJsonObject("items") {
+                    put("type", "array")
+                    putJsonObject("items") {
+                        put("type", "object")
+                        putJsonObject("properties") {
+                            putJsonObject("name") { put("type", "string") }
+                            numFields.forEach { f -> putJsonObject(f) { put("type", "number") } }
+                        }
+                        putJsonArray("required") { add("name"); numFields.forEach { add(it) } }
+                    }
+                }
+                putJsonObject("confidence") {
+                    put("type", "string")
+                    putJsonArray("enum") { add("alta"); add("média"); add("baixa") }
+                }
+                putJsonObject("assumptions") { put("type", "string") }
             }
-            val params = MessageCreateParams.builder()
-                .model(MODEL)
-                .maxTokens(16000L)
-                .system(SYSTEM)
-                .addUserMessageOfContentBlockParams(listOf(BetaContentBlockParam.ofImage(image), BetaContentBlockParam.ofText(ask)))
-                .outputConfig(
-                    BetaOutputConfig.builder()
-                        .effort(BetaOutputConfig.Effort.MEDIUM)
-                        .format(BetaJsonOutputFormat.builder().schema(schema).build())
-                        .build(),
-                )
-                // Se o modelo recusar, o servidor tenta de novo num modelo reserva em vez de parar.
-                .fallbacksDefault()
-                .addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01)
-                .build()
-
-            val message = try {
-                client.beta().messages().create(params)
-            } catch (e: UnauthorizedException) {
-                throw VisionException("A chave da API não foi aceita. Confira em Ajustes > Análise por foto.")
-            } catch (e: PermissionDeniedException) {
-                throw VisionException("Essa chave da API não tem permissão para usar o modelo.")
-            } catch (e: RateLimitException) {
-                throw VisionException("Muitas análises seguidas. Espere alguns segundos e tente de novo.")
-            } catch (e: BadRequestException) {
-                val msg = e.apiMessage().orElse("")
-                throw VisionException(
-                    if (msg.contains("credit", ignoreCase = true)) "A conta da API está sem créditos. Adicione créditos no Console da Anthropic."
-                    else "Não deu para analisar esta foto. Tente outra.",
-                )
-            } catch (e: OverloadedException) {
-                throw VisionException("O serviço está ocupado agora. Tente de novo em instantes.")
-            } catch (e: InternalServerException) {
-                throw VisionException("O serviço está com problema agora. Tente de novo em instantes.")
-            } catch (e: ServiceUnavailableException) {
-                throw VisionException("O serviço está fora do ar agora. Tente de novo em instantes.")
-            } catch (e: AnthropicServiceException) {
-                throw VisionException("Não deu para analisar agora (erro ${e.statusCode()}). Tente de novo.")
-            } catch (e: AnthropicIoException) {
-                throw VisionException("Sem conexão com a internet. Confira a rede e tente de novo.")
-            }
-
-            when (message.stopReason().orElse(null)) {
-                BetaStopReason.REFUSAL -> throw VisionException("Não deu para analisar esta foto. Tente outra.")
-                BetaStopReason.MAX_TOKENS -> throw VisionException("A análise ficou longa demais. Tente uma foto com menos itens.")
-                else -> {}
-            }
-            val text = message.content().mapNotNull { it.text().orElse(null)?.text() }.joinToString("")
-            val result = runCatching { json.decodeFromString(MealAnalysis.serializer(), text) }
-                .getOrElse { throw VisionException("A resposta veio num formato inesperado. Tente de novo.") }
-            return result.copy(items = result.items.filter { it.grams > 0 || it.kcal > 0 })
-        } finally {
-            client.close()
+            putJsonArray("required") { listOf("is_food", "meal", "items", "confidence", "assumptions").forEach { add(it) } }
         }
     }
 
+    /** Resultado de uma tentativa com um modelo. */
+    private sealed interface Attempt {
+        class Ok(val analysis: MealAnalysis) : Attempt
+        /** Vale tentar o próximo modelo (cota do dia, modelo fora do ar ou ocupado). */
+        class Next(val error: VisionException) : Attempt
+    }
+
+    /** Chamada bloqueante: rode fora da thread principal. */
+    fun analyze(apiKey: String, jpeg: ByteArray, note: String?, baseUrl: String = BASE_URL): MealAnalysis {
+        val image = Base64.getEncoder().encodeToString(jpeg)
+        val ask = buildString {
+            append("Estime os alimentos, as porções e os macros desta refeição.")
+            if (!note.isNullOrBlank()) append("\nObservação da pessoa sobre a refeição: ").append(note.trim())
+        }
+        var last: VisionException? = null
+        for (model in MODELS) {
+            when (val r = attempt(baseUrl, apiKey, model, image, ask)) {
+                is Attempt.Ok -> return r.analysis
+                is Attempt.Next -> last = r.error
+            }
+        }
+        throw last ?: VisionException("Não deu para analisar agora. Tente de novo.")
+    }
+
+    private fun attempt(baseUrl: String, apiKey: String, model: String, image: String, ask: String): Attempt {
+        val body = buildJsonObject {
+            put("model", model)
+            put("system_instruction", SYSTEM)
+            putJsonArray("input") {
+                addJsonObject {
+                    put("type", "image")
+                    put("data", image)
+                    put("mime_type", "image/jpeg")
+                }
+                addJsonObject {
+                    put("type", "text")
+                    put("text", ask)
+                }
+            }
+            putJsonObject("generation_config") {
+                put("thinking_level", "low")
+                put("max_output_tokens", 8192)
+            }
+            putJsonObject("response_format") {
+                put("type", "text")
+                put("mime_type", "application/json")
+                put("schema", schema)
+            }
+            // A foto não fica guardada no Google depois da resposta
+            put("store", false)
+        }.toString()
+
+        val conn = (URL(baseUrl.trimEnd('/') + "/v1beta/interactions").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15_000
+            readTimeout = 90_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("x-goog-api-key", apiKey)
+            setRequestProperty("Api-Revision", "2026-05-20")
+        }
+        try {
+            val code: Int
+            val text: String
+            try {
+                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                code = conn.responseCode
+                text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+            } catch (e: IOException) {
+                throw VisionException("Sem conexão com a internet. Confira a rede e tente de novo.")
+            }
+            if (code !in 200..299) return failure(code, text)
+            return Attempt.Ok(parse(text))
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** Traduz o erro do serviço: alguns valem tentar outro modelo, outros param na hora. */
+    private fun failure(code: Int, body: String): Attempt.Next {
+        val error = runCatching { json.parseToJsonElement(body).obj("error") }.getOrNull()
+        val kind = (error?.str("code").orEmpty() + " " + error?.str("status").orEmpty()).lowercase()
+        val message = error?.str("message").orEmpty()
+        val keyProblem = code == 401 || kind.contains("authentication") || kind.contains("api_key") ||
+            message.contains("API key", ignoreCase = true)
+        return when {
+            keyProblem -> throw VisionException(
+                "A chave não foi aceita. Se acabou de criar, espere um minuto e tente de novo; se não, confira em Ajustes > Análise por foto.",
+            )
+            code == 403 -> throw VisionException("Essa chave não tem permissão para usar o Gemini. Crie outra no Google AI Studio.")
+            code == 429 && (kind.contains("rate_limit") || kind.contains("too_many")) ->
+                Attempt.Next(VisionException("Muitas análises seguidas. Espere um minuto e tente de novo."))
+            code == 429 -> Attempt.Next(VisionException("A cota grátis de hoje acabou. Ela volta de madrugada, por volta das 5h."))
+            code >= 500 -> Attempt.Next(VisionException("O serviço está ocupado agora. Tente de novo em instantes."))
+            // Modelo trocado de nome, fora do plano grátis ou que não aceita algum campo: tenta o próximo
+            else -> Attempt.Next(VisionException("Não deu para analisar agora (erro $code). Tente de novo."))
+        }
+    }
+
+    /** Lê o texto da resposta. Aceita o formato novo (steps) e o antigo (candidates). */
+    private fun parse(body: String): MealAnalysis {
+        val root = runCatching { json.parseToJsonElement(body) as JsonObject }
+            .getOrElse { throw VisionException("A resposta veio num formato inesperado. Tente de novo.") }
+        val status = root.str("status")
+        if (status == "failed") throw VisionException("Não deu para analisar esta foto. Tente outra.")
+
+        val fromSteps = root.arr("steps")?.filterIsInstance<JsonObject>()
+            ?.lastOrNull { it.str("type") == "model_output" }
+            ?.let { texts(it.arr("content")) }
+        val fromOutputs = texts(root.arr("outputs"))
+        val fromCandidates = (root.arr("candidates")?.firstOrNull() as? JsonObject)
+            ?.obj("content")?.let { texts(it.arr("parts")) }
+        val text = listOf(fromSteps, fromOutputs, fromCandidates).firstOrNull { !it.isNullOrBlank() }
+
+        val tooLong = VisionException("A análise ficou longa demais. Tente uma foto com menos itens.")
+        if (text.isNullOrBlank()) {
+            if (status == "incomplete") throw tooLong
+            throw VisionException("Não deu para analisar esta foto. Tente outra.")
+        }
+        val result = runCatching { json.decodeFromString(MealAnalysis.serializer(), stripFence(text)) }
+            .getOrElse {
+                if (status == "incomplete") throw tooLong
+                throw VisionException("A resposta veio num formato inesperado. Tente de novo.")
+            }
+        return result.copy(items = result.items.filter { it.grams > 0 || it.kcal > 0 })
+    }
+
+    private fun texts(arr: JsonArray?): String? = arr?.filterIsInstance<JsonObject>()
+        ?.filter { it.str("type").let { t -> t == null || t == "text" } }
+        ?.mapNotNull { it.str("text") }
+        ?.joinToString("")
+
+    /** Se o texto vier entre ```json ... ```, tira as cercas. */
+    private fun stripFence(text: String): String {
+        val t = text.trim()
+        if (!t.startsWith("```")) return t
+        return t.substringAfter('\n').substringBeforeLast("```").trim()
+    }
+
+    private fun JsonElement.obj(name: String) = (this as? JsonObject)?.get(name) as? JsonObject
+    private fun JsonObject.arr(name: String) = get(name) as? JsonArray
+    private fun JsonObject.str(name: String) = (get(name) as? JsonPrimitive)?.contentOrNull
+
     /**
      * Abre a foto, endireita pela orientação da câmera e reduz para no máximo [maxEdge] px.
-     * Mais resolução que isso não melhora a estimativa e só deixa a análise mais cara e lenta.
+     * Mais resolução que isso não melhora a estimativa e só deixa a análise mais lenta.
      */
     fun prepareJpeg(context: Context, uri: Uri, maxEdge: Int = 1280): ByteArray? = runCatching { decode(context, uri, maxEdge) }.getOrNull()
 
@@ -236,19 +306,24 @@ Se a foto não mostrar comida nem bebida, responda com is_food false e items vaz
 /** Chaves de serviços externos. Ficam fora dos ajustes para não irem no backup exportado. */
 object ApiKeys {
     private const val PREFS = "kgrow-private"
-    private const val ANTHROPIC = "anthropic"
+    private const val GEMINI = "gemini"
+    private const val OLD_ANTHROPIC = "anthropic"
 
-    fun anthropic(context: Context): String? =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ANTHROPIC, null)?.takeIf { it.isNotBlank() }
+    fun gemini(context: Context): String? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // A chave paga da versão anterior não é mais usada: apaga do aparelho
+        if (prefs.contains(OLD_ANTHROPIC)) prefs.edit().remove(OLD_ANTHROPIC).apply()
+        return prefs.getString(GEMINI, null)?.takeIf { it.isNotBlank() }
+    }
 
-    fun setAnthropic(context: Context, key: String?) {
+    fun setGemini(context: Context, key: String?) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
-            if (key.isNullOrBlank()) remove(ANTHROPIC) else putString(ANTHROPIC, key.trim())
+            if (key.isNullOrBlank()) remove(GEMINI) else putString(GEMINI, key.trim())
         }.apply()
     }
 
     /** Só o começo e o fim, para a pessoa reconhecer qual chave está salva. */
-    fun mask(key: String): String = if (key.length <= 12) "••••" else key.take(7) + "…" + key.takeLast(4)
+    fun mask(key: String): String = if (key.length <= 12) "••••" else key.take(6) + "…" + key.takeLast(4)
 }
 
 /** Andamento da leitura de uma refeição por foto. A foto vai junto para aparecer na tela. */

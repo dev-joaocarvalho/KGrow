@@ -502,12 +502,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Refeição por foto ----------
 
-    /** Chave da API da Anthropic, guardada só no aparelho. */
-    val anthropicKey = MutableStateFlow(ApiKeys.anthropic(app))
+    /** Chave grátis do Gemini (Google AI Studio), guardada só no aparelho. */
+    val visionKey = MutableStateFlow(ApiKeys.gemini(app))
 
-    fun setAnthropicKey(key: String?) {
-        ApiKeys.setAnthropic(getApplication(), key)
-        anthropicKey.value = ApiKeys.anthropic(getApplication())
+    fun setVisionKey(key: String?) {
+        ApiKeys.setGemini(getApplication(), key)
+        visionKey.value = ApiKeys.gemini(getApplication())
     }
 
     val mealScan = MutableStateFlow<MealScan>(MealScan.Idle)
@@ -537,9 +537,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun runMealAnalysis(note: String?) {
         val jpeg = mealPhoto ?: return
-        val key = anthropicKey.value
+        val key = visionKey.value
         if (key == null) {
-            mealScan.value = MealScan.Failed("Configure a chave da API em Ajustes > Análise por foto.", jpeg, canRetry = false)
+            mealScan.value = MealScan.Failed("Configure a chave grátis em Ajustes > Análise por foto.", jpeg, canRetry = false)
             return
         }
         mealScan.value = MealScan.Loading(jpeg)
