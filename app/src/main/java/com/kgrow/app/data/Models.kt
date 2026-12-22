@@ -138,6 +138,8 @@ data class Workout(
     val exercises: List<WorkoutExercise> = emptyList(),
     val notes: String = "",
     val rating: Int = 0,
+    /** Séries de trabalho previstas quando o treino foi concluído; as que ficaram sem fazer não são guardadas. */
+    val plannedSets: Int = 0,
 )
 
 @Serializable
@@ -222,6 +224,8 @@ data class Settings(
     val barWeight: Double = 20.0,
     val plates: List<Double> = listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25),
     val showExerciseImages: Boolean = true,
+    /** Mostra as fotos no lugar dos desenhos. */
+    val exercisePhotos: Boolean = false,
     val healthConnectSync: Boolean = false,
     val waterGoalMl: Int = 2500,
     val waterCups: List<Int> = listOf(200, 300, 500),

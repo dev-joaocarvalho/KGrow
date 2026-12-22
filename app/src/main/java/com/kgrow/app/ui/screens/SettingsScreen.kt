@@ -1,5 +1,7 @@
 package com.kgrow.app.ui.screens
 
+import com.kgrow.app.ui.open
+import com.kgrow.app.ui.back
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -86,10 +88,10 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { AppTopBar("Configurações", onBack = { nav.popBackStack() }) },
+        topBar = { AppTopBar("Configurações", onBack = { nav.back() }) },
     ) { pad ->
-        LazyColumn(
-            Modifier.padding(pad).fillMaxSize(),
+        FadingList(
+            Modifier.fillMaxSize(), pad = pad,
             contentPadding = PaddingValues(horizontal = sp.screen, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(sp.gap),
         ) {
@@ -98,7 +100,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                 AppCard(padding = 0.dp) {
                     SettingRow(Icons.Outlined.Person, "Seu nome", s.userName.ifBlank { "Toque para definir" }) { dialog = "name" }
                     SettingRow(Icons.Outlined.Flag, "Meta semanal", "${s.weeklyGoal} treinos por semana" + recHint(s.weeklyGoal, Blueprint.days(s).value, "")) { dialog = "goal" }
-                    SettingRow(Icons.Outlined.Restaurant, "Nutrição e objetivo", s.goal.label) { nav.navigate(Routes.NUTRITION) }
+                    SettingRow(Icons.Outlined.Restaurant, "Nutrição e objetivo", s.goal.label) { nav.open(Routes.NUTRITION) }
                     SettingRow(Icons.Outlined.PhotoCamera, "Análise de refeição por foto", if (visionKey != null) "Grátis com Gemini · chave ${com.kgrow.app.data.ApiKeys.mask(visionKey!!)}" else "Grátis: configurar a chave do Google") { keyDialog = true }
                     SettingRow(Icons.Outlined.School, "Nível", s.experience.label) { dialog = "experience" }
                     SettingRow(Icons.Outlined.CenterFocusStrong, "Foco do treino", s.focus.label) { dialog = "focus" }
@@ -116,8 +118,9 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                         ThemeMode.entries.forEachIndexed { i, m ->
                             SegmentedButton(
                                 selected = s.themeMode == m, onClick = { set { it.copy(themeMode = m) } },
-                                shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
-                            ) { Text(m.label.substringBefore(" ")) }
+                                shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size), icon = {},
+                                colors = SegmentedButtonDefaults.colors(activeContainerColor = MaterialTheme.colorScheme.primary, activeContentColor = MaterialTheme.colorScheme.onPrimary),
+                            ) { FitText(m.label.substringBefore(" ")) }
                         }
                     }
                     Spacer(Modifier.height(16.dp))
@@ -140,8 +143,9 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                         Density.entries.forEachIndexed { i, d ->
                             SegmentedButton(
                                 selected = s.density == d, onClick = { set { it.copy(density = d) } },
-                                shape = SegmentedButtonDefaults.itemShape(i, Density.entries.size),
-                            ) { Text(d.label) }
+                                shape = SegmentedButtonDefaults.itemShape(i, Density.entries.size), icon = {},
+                                colors = SegmentedButtonDefaults.colors(activeContainerColor = MaterialTheme.colorScheme.primary, activeContentColor = MaterialTheme.colorScheme.onPrimary),
+                            ) { FitText(d.label) }
                         }
                     }
                 }
@@ -150,7 +154,8 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
             item { SectionTitle("Tela inicial") }
             item {
                 AppCard(padding = 0.dp) {
-                    SwitchRow("Fotos nos exercícios", s.showExerciseImages) { v -> set { it.copy(showExerciseImages = v) } }
+                    SwitchRow("Imagens nos exercícios", s.showExerciseImages) { v -> set { it.copy(showExerciseImages = v) } }
+                    if (s.showExerciseImages) SwitchRow("Usar fotos no lugar dos desenhos", s.exercisePhotos) { v -> set { it.copy(exercisePhotos = v) } }
                     SwitchRow("Gráfico de treinos por semana", s.homeShowWeekChart) { v -> set { it.copy(homeShowWeekChart = v) } }
                     SwitchRow("Recuperação muscular", s.homeShowRecovery) { v -> set { it.copy(homeShowRecovery = v) } }
                     SwitchRow("Volume para hipertrofia", s.homeShowMuscles) { v -> set { it.copy(homeShowMuscles = v) } }
@@ -165,14 +170,14 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                 AppCard(padding = 0.dp) {
                     SwitchRow("Coach de hipertrofia (carga e séries sugeridas)", s.hypertrophyCoach) { v -> set { it.copy(hypertrophyCoach = v) } }
                     SwitchRow("Descanso inteligente por exercício", s.smartRest) { v -> set { it.copy(smartRest = v) } }
-                    SettingRow(Icons.Outlined.AutoAwesome, "Ranking e princípios", "Abrir") { nav.navigate(Routes.HYPERTROPHY) }
+                    SettingRow(Icons.Outlined.AutoAwesome, "Ranking e princípios", "Abrir") { nav.open(Routes.HYPERTROPHY) }
                 }
             }
 
             item { SectionTitle("Treino") }
             item {
                 AppCard(padding = 0.dp) {
-                    SettingRow(Icons.Outlined.Store, "Minha academia", "${s.gymEquipment.size} equipamentos") { nav.navigate(Routes.GYM) }
+                    SettingRow(Icons.Outlined.Store, "Minha academia", "${s.gymEquipment.size} equipamentos") { nav.open(Routes.GYM) }
                     SettingRow(Icons.Outlined.Scale, "Unidade de peso", s.unit.label) { set { it.copy(unit = if (it.unit == WeightUnit.KG) WeightUnit.LB else WeightUnit.KG) } }
                     SettingRow(Icons.Outlined.Timer, "Descanso padrão", fmtSeconds(s.defaultRest)) { dialog = "rest" }
                     SwitchRow("Iniciar descanso ao concluir série", s.autoStartRest) { v -> set { it.copy(autoStartRest = v) } }
@@ -195,7 +200,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                     SettingRow(
                         Icons.Outlined.WaterDrop, "Água",
                         "Meta de ${fmtWater(s.waterGoalMl)}" + if (s.waterReminders) " · lembretes a cada ${s.waterReminderEveryMin / 60}h${(s.waterReminderEveryMin % 60).takeIf { it > 0 } ?: ""}" else " · lembretes desligados",
-                    ) { nav.navigate(Routes.WATER) }
+                    ) { nav.open(Routes.WATER) }
                 }
             }
 
@@ -240,10 +245,10 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
             item {
                 AppCard(padding = 0.dp) {
                     SettingRow(Icons.Outlined.Upload, "Exportar backup", "Salva tudo em um arquivo JSON") {
-                        exportLauncher.launch("kgrow-backup-${LocalDate.now()}.json")
+                        runCatching { exportLauncher.launch("kgrow-backup-${LocalDate.now()}.json") }.onFailure { vm.toast("Nenhum gerenciador de arquivos encontrado") }
                     }
                     SettingRow(Icons.Outlined.Download, "Importar backup", "Substitui os dados atuais") {
-                        importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        runCatching { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }.onFailure { vm.toast("Nenhum gerenciador de arquivos encontrado") }
                     }
                     SettingRow(Icons.Outlined.DeleteForever, "Apagar tudo", "Remove treinos, rotinas e medidas", destructive = true) { confirmReset = true }
                 }
@@ -363,7 +368,7 @@ private fun ChoiceDialog(title: String, options: List<Pair<String, String>>, sel
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+            Column(Modifier.fadingScroll(androidx.compose.foundation.rememberScrollState())) {
                 options.forEachIndexed { i, (label, detail) ->
                     Row(
                         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { onPick(i); onDismiss() }.padding(vertical = 8.dp),

@@ -16,11 +16,13 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.kgrow.app.MainActivity
 import com.kgrow.app.R
@@ -53,6 +55,7 @@ object RestController {
 
     private const val CHANNEL_TIMER = "rest_timer"
     private const val CHANNEL_DONE = "rest_done"
+    private const val CHANNEL_DONE_QUIET = "rest_done_quiet"
     internal const val ID_TIMER = 1001
     private const val ID_DONE = 1002
 
@@ -63,7 +66,15 @@ object RestController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
     private lateinit var app: Context
-    private var serviceRunning = false
+
+    /** Serviço já em primeiro plano. */
+    private var service: RestService? = null
+
+    /** Quando o serviço foi pedido ao sistema e ainda não chegou ao primeiro plano; 0 = nada pendente. */
+    private var pendingSince = 0L
+
+    /** O sistema dá poucos segundos para o serviço subir: depois disso o pedido se perdeu e vale tentar de novo. */
+    private val servicePending get() = pendingSince != 0L && SystemClock.elapsedRealtime() - pendingSince < 10_000
 
     private val _state = MutableStateFlow<RestTimer?>(null)
     val state: StateFlow<RestTimer?> = _state.asStateFlow()
@@ -74,8 +85,10 @@ object RestController {
     @Volatile var accent: Int = com.kgrow.app.data.WHITE_ACCENT.toInt()
 
     fun init(context: Context) {
-        if (::app.isInitialized) return
+        if (::app.isInitialized && app === context.applicationContext) return
         app = context.applicationContext
+        service = null
+        pendingSince = 0L
         createChannels()
     }
 
@@ -145,7 +158,11 @@ object RestController {
     }
 
     internal fun onAlarm(name: String, next: String, endsAt: Long) {
-        if (_state.value != null) { finish(); return }
+        _state.value?.let { r ->
+            // Alarme de um descanso que acabou de ganhar mais tempo: o novo já está agendado
+            if (r.endsAt - System.currentTimeMillis() < 1500) finish()
+            return
+        }
         // Processo recriado pelo alarme: o estado em memoria se perdeu, mas o aviso ainda vale
         stopService()
         nm().cancel(ID_TIMER)
@@ -155,23 +172,39 @@ object RestController {
     // ---------- Servico em primeiro plano ----------
 
     private fun startService() {
-        if (serviceRunning || !canNotify()) return
-        serviceRunning = runCatching {
+        if (service != null || servicePending || !canNotify()) return
+        pendingSince = runCatching {
             ContextCompat.startForegroundService(app, Intent(app, RestService::class.java))
-            true
-        }.getOrDefault(false)
+            SystemClock.elapsedRealtime().coerceAtLeast(1)
+        }.getOrDefault(0L)
     }
 
+    /**
+     * Só encerra um serviço que já está em primeiro plano. Parar um que ainda está subindo derruba o app;
+     * nesse caso ele mesmo se encerra em [onServiceStarted], ao ver que não há mais descanso.
+     */
     private fun stopService() {
-        if (!serviceRunning) return
-        serviceRunning = false
-        runCatching { app.stopService(Intent(app, RestService::class.java)) }
+        service?.finish()
+        service = null
     }
 
-    /** Notificacao atual do timer, usada pelo servico no startForeground. */
-    internal fun currentNotification(): Notification? = _state.value?.let { buildCountdown(it) }
+    /** Notificação para o serviço entrar em primeiro plano, mesmo que o descanso já tenha acabado. */
+    internal fun serviceNotification(): Notification = _state.value?.let { buildCountdown(it) }
+        ?: NotificationCompat.Builder(app, CHANNEL_TIMER)
+            .setSmallIcon(R.drawable.ic_stat_timer)
+            .setContentTitle("Descanso")
+            .setSilent(true)
+            .build()
 
-    internal fun onServiceGone() { serviceRunning = false }
+    /** O serviço entrou em primeiro plano; devolve se ele ainda é necessário. */
+    internal fun onServiceStarted(s: RestService): Boolean {
+        pendingSince = 0L
+        val needed = _state.value != null
+        service = if (needed) s else null
+        return needed
+    }
+
+    internal fun onServiceGone(s: RestService) { if (service === s) service = null }
 
     // ---------- Notificacoes ----------
 
@@ -200,7 +233,14 @@ object RestController {
             )
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
-        manager.createNotificationChannels(listOf(timer, done))
+        // No Android 8+ quem manda na vibração é o canal: sem vibração, o aviso usa este
+        val quiet = NotificationChannel(CHANNEL_DONE_QUIET, "Fim do descanso (sem vibrar)", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Usado quando a vibração está desligada no app"
+            enableVibration(false)
+            setSound(done.sound, done.audioAttributes)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        manager.createNotificationChannels(listOf(timer, done, quiet))
     }
 
     private fun openApp(): PendingIntent = PendingIntent.getActivity(
@@ -262,7 +302,7 @@ object RestController {
     private fun showDone(name: String, next: String) {
         if (!canNotify()) { if (vibrate) vibrateDone(); return }
         val text = next.ifBlank { if (name.isBlank() || name == "Descanso") "Bora para a próxima série" else "Próxima série: $name" }
-        val n = NotificationCompat.Builder(app, CHANNEL_DONE)
+        val n = NotificationCompat.Builder(app, if (vibrate) CHANNEL_DONE else CHANNEL_DONE_QUIET)
             .setSmallIcon(R.drawable.ic_stat_timer)
             .setContentTitle("Descanso finalizado · hora da série")
             .setContentText(text)
@@ -319,22 +359,26 @@ class RestService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         RestController.init(this)
-        val n = RestController.currentNotification()
-        if (n == null) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
-        runCatching {
+        // Todo startForegroundService precisa chegar ao startForeground, mesmo que o descanso já tenha acabado
+        val n = RestController.serviceNotification()
+        val shown = runCatching {
             if (Build.VERSION.SDK_INT >= 34)
                 startForeground(RestController.ID_TIMER, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
             else
                 startForeground(RestController.ID_TIMER, n)
-        }.onFailure { stopSelf() }
+        }.isSuccess
+        val needed = RestController.onServiceStarted(this)
+        if (!shown || !needed) finish()
         return START_NOT_STICKY
     }
 
+    fun finish() {
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
     override fun onDestroy() {
-        RestController.onServiceGone()
+        RestController.onServiceGone(this)
         super.onDestroy()
     }
 }

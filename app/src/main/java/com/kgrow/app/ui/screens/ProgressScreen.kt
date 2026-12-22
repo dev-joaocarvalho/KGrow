@@ -1,5 +1,6 @@
 package com.kgrow.app.ui.screens
 
+import com.kgrow.app.ui.open
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -37,17 +38,17 @@ fun ProgressScreen(vm: AppViewModel, nav: NavHostController) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TabHeader("Progresso") { IconButton(onClick = { nav.navigate(Routes.BODY) }) { Icon(Icons.Outlined.MonitorWeight, "Corpo") } }
+            TabHeader("Progresso") { IconButton(onClick = { nav.open(Routes.BODY) }) { Icon(Icons.Outlined.MonitorWeight, "Corpo") } }
         },
     ) { pad ->
-        LazyColumn(
-            Modifier.padding(pad).fillMaxSize(),
+        FadingList(
+            Modifier.fillMaxSize(), pad = pad,
             contentPadding = PaddingValues(start = sp.screen, end = sp.screen, bottom = 16.dp + LocalBottomInset.current),
             verticalArrangement = Arrangement.spacedBy(sp.gap),
         ) {
             if (workouts.isEmpty()) {
                 item { EmptyState(Icons.Outlined.Insights, "Seu progresso aparece aqui", "Conclua treinos para ver gráficos, recordes e a distribuição por músculo.") }
-                return@LazyColumn
+                return@FadingList
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -75,7 +76,7 @@ fun ProgressScreen(vm: AppViewModel, nav: NavHostController) {
             }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(periods.size) { i -> FilterChip(period == i, { period = i }, label = { Text(periods[i].first) }) }
+                    items(periods.size) { i -> AppChip(period == i, { period = i }, label = { Text(periods[i].first) }) }
                 }
             }
             item {
@@ -120,8 +121,8 @@ fun ProgressScreen(vm: AppViewModel, nav: NavHostController) {
                         val st = exerciseStats(id, workouts, settings.oneRmFormula)
                         ExerciseRow(
                             ex,
-                            subtitle = "$n treinos" + (st.bestOneRm?.let { " · 1RM ${settings.fmtWeight(oneRepMax(it.set.weight ?: 0.0, it.set.reps ?: 0, settings.oneRmFormula))}" } ?: ""),
-                            onClick = { nav.navigate(Routes.exercise(id)) },
+                            subtitle = plural(n, "treino", "treinos") + (st.bestOneRm?.let { " · 1RM ${settings.fmtEstimate(oneRepMax(it.set.weight ?: 0.0, it.set.reps ?: 0, settings.oneRmFormula))}" } ?: ""),
+                            onClick = { nav.open(Routes.exercise(id)) },
                             trailing = { Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         )
                     }

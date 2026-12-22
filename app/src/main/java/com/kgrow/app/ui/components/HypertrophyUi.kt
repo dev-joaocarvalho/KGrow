@@ -58,11 +58,11 @@ fun VBadge(modifier: Modifier = Modifier, text: String = "Shape em V") {
 @Composable
 private fun PrescriptionCell(label: String, value: String, modifier: Modifier) {
     Column(
-        modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(vertical = 10.dp),
+        modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(vertical = 10.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         AnimatedText(value, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = MaterialTheme.colorScheme.onSurface)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FitText(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -113,7 +113,7 @@ fun HypertrophyCoachCard(ex: Exercise, workouts: List<Workout>, settings: Settin
             SuggestionBox(next)
         }
         if (onGuide != null) {
-            TextButton(onClick = onGuide, contentPadding = PaddingValues(horizontal = 0.dp)) { Text("Como funciona e ranking por músculo") }
+            TextButton(onClick = onGuide, contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.offset(x = (-12).dp)) { Text("Como funciona e ranking por músculo") }
         }
     }
 }
@@ -151,11 +151,15 @@ fun CoachStrip(
     settings: Settings,
     /** Ajuste da reserva pela semana do ciclo (ou deload). */
     rirAdjust: (String) -> String = { it },
+    /** Treino de deload: a sugestão segura a carga em vez de pedir recorde. */
+    deload: Boolean = false,
     onApply: (Double?, Int?) -> Unit,
 ) {
     val base = remember(ex.id) { Hypertrophy.prescription(ex) } ?: return
     val p = base.copy(rir = rirAdjust(base.rir))
-    val next = remember(ex.id, workouts) { Hypertrophy.nextLoad(ex, workouts, settings) }
+    val next = remember(ex.id, workouts, deload) {
+        if (deload) Hypertrophy.deloadLoad(ex, workouts, settings) else Hypertrophy.nextLoad(ex, workouts, settings)
+    }
     val primary = MaterialTheme.colorScheme.primary
     var applied by remember(next) { mutableStateOf(false) }
     Row(

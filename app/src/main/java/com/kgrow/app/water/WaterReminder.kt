@@ -150,9 +150,15 @@ class WaterReceiver : BroadcastReceiver() {
     }
 }
 
+/** Depois de reiniciar, atualizar o app ou mudar a hora ou o fuso, os alarmes precisam ser refeitos. */
+private val RESCHEDULE_ON = setOf(
+    Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
+    Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED,
+)
+
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+        if (intent.action in RESCHEDULE_ON) {
             WaterReminder.reschedule(context)
             com.kgrow.app.reminder.CoachReminder.reschedule(context)
         }

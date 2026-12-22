@@ -19,6 +19,7 @@ fun AppData.waterByDay(days: Int): List<Pair<LocalDate, Int>> {
 
 /** Dias seguidos batendo a meta; hoje só entra na conta depois de batida. */
 fun AppData.waterStreak(goal: Int): Int {
+    if (goal <= 0) return 0
     val totals = water.groupBy { it.time.toLocalDate() }.mapValues { (_, v) -> v.sumOf { it.ml } }
     var day = LocalDate.now()
     if ((totals[day] ?: 0) < goal) day = day.minusDays(1)

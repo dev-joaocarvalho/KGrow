@@ -14,7 +14,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -31,7 +30,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -85,34 +83,16 @@ fun rememberAssetImageState(path: String, sampleSize: Int = 1): AssetImageState 
 fun rememberAssetImage(path: String, sampleSize: Int = 1): ImageBitmap? =
     (rememberAssetImageState(path, sampleSize) as? AssetImageState.Ready)?.image
 
-/** Miniatura do exercício (primeiro quadro), usada nas listas. */
+/** Foto do exercício (primeiro quadro), para quem prefere fotos nas listas. */
 @Composable
-fun ExerciseThumb(id: String, size: Dp, modifier: Modifier = Modifier) {
+internal fun PhotoThumb(id: String, size: Dp, modifier: Modifier) {
     val state = rememberAssetImageState(ExerciseGuide.imagePath(id, 0), sampleSize = if (size < 72.dp) 2 else 1)
-    val shape = RoundedCornerShape(size / 3)
-    Box(modifier.size(size).clip(shape), contentAlignment = Alignment.Center) {
+    Box(modifier, contentAlignment = Alignment.Center) {
         Crossfade(state, animationSpec = tween(260), label = "thumb") { s ->
-            when (s) {
-                is AssetImageState.Ready -> Box(Modifier.fillMaxSize().background(Color.White)) {
-                    Image(s.image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                }
-                AssetImageState.Loading -> Box(Modifier.fillMaxSize().shimmer())
-                AssetImageState.Missing -> ThumbPlaceholder(id, size)
-            }
+            if (s is AssetImageState.Ready) Box(Modifier.fillMaxSize().background(Color.White)) {
+                Image(s.image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else Box(Modifier.fillMaxSize().shimmer())
         }
-    }
-}
-
-/** Exercício sem foto (ex.: criado pela pessoa): ícone sobre a cor do músculo. */
-@Composable
-private fun ThumbPlaceholder(id: String, size: Dp) {
-    val muscle = com.kgrow.app.data.ExerciseLibrary.get(id)?.muscle
-    val c = muscle?.let { muscleColor(it) } ?: MaterialTheme.colorScheme.primary
-    Box(
-        Modifier.fillMaxSize().background(Brush.linearGradient(listOf(c.copy(alpha = 0.35f), c.copy(alpha = 0.12f)))),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(Icons.Outlined.FitnessCenter, null, Modifier.size(size * 0.45f), tint = c)
     }
 }
 
@@ -135,9 +115,9 @@ fun Modifier.shimmer(): Modifier {
     }
 }
 
-/** Alterna entre a posicao inicial e final para mostrar o movimento. */
+/** Alterna entre a foto da posição inicial e a da final. */
 @Composable
-fun ExerciseAnimation(id: String, modifier: Modifier = Modifier) {
+internal fun PhotoAnimation(id: String, modifier: Modifier = Modifier) {
     val first = rememberAssetImage(ExerciseGuide.imagePath(id, 0))
     val second = rememberAssetImage(ExerciseGuide.imagePath(id, 1))
     var frame by remember(id) { mutableIntStateOf(0) }

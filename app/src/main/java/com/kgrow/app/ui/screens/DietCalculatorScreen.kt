@@ -1,5 +1,6 @@
 package com.kgrow.app.ui.screens
 
+import com.kgrow.app.ui.back
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -106,7 +107,7 @@ fun DietCalculatorScreen(vm: AppViewModel, nav: NavHostController) {
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { AppTopBar("Calculadora de dieta", onBack = { nav.popBackStack() }) },
+        topBar = { AppTopBar("Calculadora de dieta", onBack = { nav.back() }) },
         bottomBar = {
             if (changed && t != null) {
                 Surface(color = MaterialTheme.colorScheme.background) {
@@ -119,8 +120,8 @@ fun DietCalculatorScreen(vm: AppViewModel, nav: NavHostController) {
             }
         },
     ) { pad ->
-        LazyColumn(
-            Modifier.padding(pad).fillMaxSize(),
+        FadingList(
+            Modifier.fillMaxSize(), pad = pad,
             contentPadding = PaddingValues(start = sp.screen, end = sp.screen, top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(sp.gap),
         ) {
@@ -175,7 +176,7 @@ fun DietCalculatorScreen(vm: AppViewModel, nav: NavHostController) {
                         )
                     }
                 }
-                return@LazyColumn
+                return@FadingList
             }
 
             item { SectionTitle("Resultado") }
@@ -355,7 +356,7 @@ private fun StepLine(title: String, detail: String?, value: String, bold: Boolea
 @Composable
 private fun CalcField(label: String, value: String, suffix: String, type: KeyboardType, modifier: Modifier, onChange: (String) -> Unit) {
     OutlinedTextField(
-        value, onChange, modifier, label = { Text(label) }, suffix = { Text(suffix) }, singleLine = true,
+        value, onChange, modifier, label = { Text("$label ($suffix)", maxLines = 1) }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = type),
     )
 }
@@ -370,7 +371,7 @@ private fun CalcOption(label: String, sub: String?, selected: Boolean, modifier:
             .clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = if (selected) primary else MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+        FitText(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = if (selected) primary else MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
         if (sub != null) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -389,7 +390,7 @@ private fun <T> OptionGrid(options: List<T>, isSelected: (T) -> Boolean, title: 
                             .then(if (sel) Modifier.border(1.dp, primary.copy(alpha = 0.6f), RoundedCornerShape(16.dp)) else Modifier)
                             .clickable { onPick(o) }.padding(horizontal = 14.dp, vertical = 12.dp),
                     ) {
-                        Text(title(o), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = if (sel) primary else MaterialTheme.colorScheme.onSurface)
+                        FitText(title(o), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = if (sel) primary else MaterialTheme.colorScheme.onSurface)
                         Text(detail(o), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

@@ -189,6 +189,8 @@ Se a foto não mostrar comida nem bebida, responda com is_food false e items vaz
                 conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 code = conn.responseCode
                 text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+            } catch (e: java.net.SocketTimeoutException) {
+                return Attempt.Next(VisionException("A análise demorou demais. Confira a rede e tente de novo."))
             } catch (e: IOException) {
                 throw VisionException("Sem conexão com a internet. Confira a rede e tente de novo.")
             }

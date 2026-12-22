@@ -1,5 +1,6 @@
 package com.kgrow.app.ui.screens
 
+import com.kgrow.app.ui.back
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -40,10 +41,10 @@ fun GymScreen(vm: AppViewModel, nav: NavHostController) {
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { AppTopBar("Minha academia", onBack = { nav.popBackStack() }) },
+        topBar = { AppTopBar("Minha academia", onBack = { nav.back() }) },
     ) { pad ->
-        LazyColumn(
-            Modifier.padding(pad).fillMaxSize(),
+        FadingList(
+            Modifier.fillMaxSize(), pad = pad,
             contentPadding = PaddingValues(start = sp.screen, end = sp.screen, top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(sp.gap),
         ) {
@@ -89,7 +90,7 @@ fun GymScreen(vm: AppViewModel, nav: NavHostController) {
                     Modifier.animateItem().graphicsLayer { this.alpha = alpha }.fillMaxWidth().clickable(enabled = typeOn) { vm.setExerciseAvailable(e.id, !has) }.padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ExerciseThumb(e.id, 40.dp)
+                    ExerciseThumb(e, 40.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(e.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)

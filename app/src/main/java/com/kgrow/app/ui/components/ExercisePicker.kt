@@ -54,7 +54,7 @@ fun ExerciseAvatar(ex: Exercise?, size: androidx.compose.ui.unit.Dp = 42.dp) {
     val m = ex?.muscle ?: MuscleGroup.OTHER
     val initials = ex?.name?.split(" ")?.filter { it.length > 2 || it.firstOrNull()?.isUpperCase() == true }
         ?.take(2)?.joinToString("") { it.first().uppercase() }?.ifEmpty { ex.name.take(1).uppercase() } ?: "?"
-    if (ex != null && LocalShowExerciseImages.current && com.kgrow.app.data.ExerciseGuide.hasImages(ex.id)) ExerciseThumb(ex.id, size)
+    if (ex != null && LocalShowExerciseImages.current) ExerciseThumb(ex, size)
     else LetterBadge(initials, muscleColor(m), size)
 }
 
@@ -131,19 +131,19 @@ fun ExerciseFilters(
         Spacer(Modifier.height(10.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
-                FilterChip(
+                AppChip(
                     selected = onlyFavorites, onClick = { onFavorites(!onlyFavorites) },
                     label = { Text("Favoritos") },
                     leadingIcon = { Icon(if (onlyFavorites) Icons.Default.Star else Icons.Outlined.StarOutline, null, Modifier.size(16.dp)) },
                 )
             }
             items(MuscleGroup.entries.toList()) { m ->
-                FilterChip(selected = muscle == m, onClick = { onMuscle(if (muscle == m) null else m) }, label = { Text(m.label) })
+                AppChip(selected = muscle == m, onClick = { onMuscle(if (muscle == m) null else m) }, label = { Text(m.label) })
             }
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(Equipment.entries.toList()) { e ->
-                FilterChip(selected = equipment == e, onClick = { onEquipment(if (equipment == e) null else e) }, label = { Text(e.label) })
+                AppChip(selected = equipment == e, onClick = { onEquipment(if (equipment == e) null else e) }, label = { Text(e.label) })
             }
         }
     }
@@ -214,7 +214,7 @@ fun ExercisePickerDialog(
         ) { pad ->
             Column(Modifier.padding(pad).fillMaxSize()) {
                 ExerciseFilters(query, { query = it }, muscle, { muscle = it }, equipment, { equipment = it }, onlyFav, { onlyFav = it })
-                LazyColumn(contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 96.dp)) {
+                FadingList(contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 96.dp)) {
                     if (showRecent) {
                         item { SectionTitle("Recentes", Modifier.padding(horizontal = 12.dp)) }
                         items(recent, key = { "r_" + it.id }) { ex ->

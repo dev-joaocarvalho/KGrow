@@ -88,6 +88,8 @@ object WeekPlanner {
         body: List<BodyEntry> = emptyList(),
         now: Long = System.currentTimeMillis(),
         days: Int = 7,
+        /** Check-in de hoje: num dia muito ruim o plano da semana também pede descanso. */
+        checkIn: CheckIn? = null,
     ): List<PlannedDay> {
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
@@ -118,7 +120,7 @@ object WeekPlanner {
             }
             val daysLeft = java.time.temporal.ChronoUnit.DAYS.between(date, currentWeek.plusDays(7)).toInt()
             val needed = (settings.weeklyGoal - sessionsInWeek).coerceAtLeast(0)
-            val options = DailyPlanner.plans(simulated, all, settings, at, body, adapt)
+            val options = DailyPlanner.plans(simulated, all, settings, at, body, adapt, checkIn.takeIf { i == 0 })
             // Hoje segue o cartão do treino do dia; nos outros dias alterna o foco da semana
             val best = if (i == 0) options.firstOrNull()
             else options.firstOrNull { it.template !in usedTemplates.takeLast(2) && it.template !in usedTemplates.takeLast(3).filter { t -> t == DayTemplate.LEGS } }
@@ -129,6 +131,8 @@ object WeekPlanner {
                 best == null -> false
                 needed == 0 -> false
                 consecutive >= 3 -> false
+                // O mesmo critério do cartão do treino do dia, para os dois nunca se contradizerem
+                best.restRecommended -> false
                 mustTrain -> true
                 // Espaça os treinos que faltam pelos dias restantes da semana
                 !ready -> false
@@ -155,6 +159,7 @@ object WeekPlanner {
                 val reason = when {
                     needed == 0 -> "Meta da semana cumprida. Descanso ativo: caminhada leve e alongamento."
                     consecutive >= 3 -> "Depois de 3 dias seguidos, um dia livre para o corpo se recuperar e crescer."
+                    best != null && best.restRecommended -> best.reason
                     best != null && !ready -> "Músculos ainda se recuperando do último treino."
                     else -> "Dia de descanso para espaçar os treinos da semana."
                 }

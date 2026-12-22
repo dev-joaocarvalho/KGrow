@@ -1,5 +1,8 @@
 package com.kgrow.app.ui.screens
 
+import com.kgrow.app.ui.open
+import com.kgrow.app.ui.closeIfStillOn
+import com.kgrow.app.ui.back
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -49,7 +52,7 @@ fun ExercisesScreen(vm: AppViewModel, nav: NavHostController) {
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = { nav.navigate(Routes.exerciseEdit("new")) },
+                onClick = { nav.open(Routes.exerciseEdit("new")) },
                 icon = { Icon(Icons.Default.Add, null) }, text = { Text("Criar") },
                 containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.padding(bottom = LocalBottomInset.current),
@@ -58,21 +61,21 @@ fun ExercisesScreen(vm: AppViewModel, nav: NavHostController) {
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             ExerciseFilters(query, { query = it }, muscle, { muscle = it }, equipment, { equipment = it }, onlyFav, { onlyFav = it })
-            Row(Modifier.padding(start = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${filtered.size} exercícios",
+                    plural(filtered.size, "exercício", "exercícios"),
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                FilterChip(
+                AppChip(
                     byHypertrophy, { byHypertrophy = !byHypertrophy },
                     label = { Text("Mais hipertrofia") },
                     leadingIcon = { Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(16.dp)) },
                 )
             }
-            LazyColumn(contentPadding = PaddingValues(start = 4.dp, end = 4.dp, bottom = 88.dp + LocalBottomInset.current)) {
+            FadingList(contentPadding = PaddingValues(start = 4.dp, end = 4.dp, bottom = 88.dp + LocalBottomInset.current)) {
                 if (query.isBlank()) item(key = "hyper_entry") {
-                    AppCard(onClick = { nav.navigate(Routes.HYPERTROPHY) }, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), padding = 14.dp) {
+                    AppCard(onClick = { nav.open(Routes.HYPERTROPHY) }, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp), padding = 14.dp) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconBadge(Icons.Outlined.AutoAwesome)
                             Spacer(Modifier.width(12.dp))
@@ -90,9 +93,9 @@ fun ExercisesScreen(vm: AppViewModel, nav: NavHostController) {
                     ExerciseRow(
                         ex,
                         subtitle = (rating?.let { "${"★".repeat(it.score)}${if (it.vShape) " · V" else ""} · " } ?: "") +
-                            "${ex.muscle.label} · ${ex.equipment.label}" + if (n > 0) " · $n ${if (n == 1) "treino" else "treinos"}" else "",
+                            "${ex.muscle.label} · ${ex.equipment.label}" + if (n > 0) " · " + plural(n, "treino", "treinos") else "",
                         favorite = ex.id in data.favoriteExercises,
-                        onClick = { nav.navigate(Routes.exercise(ex.id)) },
+                        onClick = { nav.open(Routes.exercise(ex.id)) },
                         trailing = { Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                     )
                 }
@@ -114,13 +117,13 @@ fun ExerciseDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val ex = vm.exercise(id, data)
     if (ex == null) {
-        LaunchedEffect(Unit) { nav.popBackStack() }
+        LaunchedEffect(Unit) { nav.closeIfStillOn(Routes.EXERCISE) }
         return
     }
     val stats = remember(data.workouts, settings.oneRmFormula) { exerciseStats(id, data.workouts, settings.oneRmFormula) }
     val guide = remember(id) { ExerciseGuide.get(id) }
     val alternatives = remember(id, data.customExercises) { exerciseAlternatives(ex, vm.allExercises(data)) }
-    val hasHowTo = guide != null || ExerciseGuide.hasImages(id)
+    val hasHowTo = guide != null || !ex.custom
     var tab by remember { mutableIntStateOf(if (hasHowTo && stats.sessions == 0) 3 else 0) }
     var metric by remember { mutableIntStateOf(0) }
     var editNote by remember { mutableStateOf(false) }
@@ -132,16 +135,16 @@ fun ExerciseDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            AppTopBar(ex.name, onBack = { nav.popBackStack() }) {
+            AppTopBar(ex.name, onBack = { nav.back() }) {
                 IconButton(onClick = { vm.toggleFavorite(id) }) {
                     Icon(if (fav) Icons.Default.Star else Icons.Outlined.StarOutline, "Favorito", tint = if (fav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                 }
-                if (ex.custom) IconButton(onClick = { nav.navigate(Routes.exerciseEdit(id)) }) { Icon(Icons.Outlined.Edit, "Editar") }
+                if (ex.custom) IconButton(onClick = { nav.open(Routes.exerciseEdit(id)) }) { Icon(Icons.Outlined.Edit, "Editar") }
             }
         },
     ) { pad ->
-        LazyColumn(
-            Modifier.padding(pad).fillMaxSize(),
+        FadingList(
+            Modifier.fillMaxSize(), pad = pad,
             contentPadding = PaddingValues(horizontal = sp.screen, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(sp.gap),
         ) {
@@ -150,7 +153,7 @@ fun ExerciseDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
                     ExerciseAvatar(ex, 56.dp)
                     Spacer(Modifier.width(14.dp))
                     Column {
-                        Text(ex.muscle.label, style = MaterialTheme.typography.titleMedium, color = muscleColor(ex.muscle))
+                        Text(ex.muscle.label, style = MaterialTheme.typography.titleMedium, color = muscleColor(ex.muscle).legible())
                         Text(
                             listOfNotNull(ex.equipment.label, ex.type.label, ex.secondary.takeIf { it.isNotEmpty() }?.joinToString { it.label }?.let { "Secundários: $it" }).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -165,20 +168,24 @@ fun ExerciseDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
                 ) {
                     val tabs = buildList { if (hasHowTo) add(3 to "Execução"); add(0 to "Resumo"); add(1 to "Histórico"); add(2 to "Recordes") }
                     tabs.forEach { (i, t) ->
-                        Tab(tab == i, { tab = i }, text = { Text(t, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Normal, maxLines = 1) })
+                        Tab(tab == i, { tab = i }) {
+                            Box(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                                FitText(t, style = MaterialTheme.typography.titleSmall, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium)
+                            }
+                        }
                     }
                 }
             }
             when (tab) {
                 3 -> {
-                    if (settings.hypertrophyCoach) item(key = "coach") {
-                        HypertrophyCoachCard(ex, data.workouts, settings) { nav.navigate(Routes.HYPERTROPHY) }
-                    }
-                    exerciseHowTo(ex, guide, alternatives) { nav.navigate(Routes.exercise(it)) }
+                    exerciseHowTo(
+                        ex, guide, alternatives,
+                        coach = if (settings.hypertrophyCoach) ({ HypertrophyCoachCard(ex, data.workouts, settings) { nav.open(Routes.HYPERTROPHY) } }) else null,
+                    ) { nav.open(Routes.exercise(it)) }
                 }
                 0 -> {
                     if (settings.hypertrophyCoach && !hasHowTo) item(key = "coach") {
-                        HypertrophyCoachCard(ex, data.workouts, settings) { nav.navigate(Routes.HYPERTROPHY) }
+                        HypertrophyCoachCard(ex, data.workouts, settings) { nav.open(Routes.HYPERTROPHY) }
                     }
                     if (stats.sessions == 0) item {
                         EmptyState(Icons.Outlined.Insights, "Sem dados ainda", "Faça este exercício em um treino para ver gráficos e recordes.")
@@ -205,7 +212,7 @@ fun ExerciseDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
                             }.takeLast(30)
                             AppCard {
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    items(metrics.size) { i -> FilterChip(metrics.getOrElse(metric) { metrics.first() } == metrics[i], { metric = i }, label = { Text(metrics[i]) }) }
+                                    items(metrics.size) { i -> AppChip(metrics.getOrElse(metric) { metrics.first() } == metrics[i], { metric = i }, label = { Text(metrics[i]) }) }
                                 }
                                 Spacer(Modifier.height(12.dp))
                                 LineChart(points, valueFormatter = { v ->
@@ -223,7 +230,7 @@ fun ExerciseDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
                                 StatTile("Treinos", "${stats.sessions}", Modifier.weight(1f))
                                 StatTile("Séries", "${stats.totalSets}", Modifier.weight(1f))
                                 stats.bestOneRm?.let {
-                                    StatTile("1RM est.", settings.fmtWeight(oneRepMax(it.set.weight ?: 0.0, it.set.reps ?: 0, settings.oneRmFormula)), Modifier.weight(1.3f), accent = true)
+                                    StatTile("1RM est.", settings.fmtEstimate(oneRepMax(it.set.weight ?: 0.0, it.set.reps ?: 0, settings.oneRmFormula)), Modifier.weight(1.3f), accent = true)
                                 }
                             }
                         }
@@ -237,7 +244,7 @@ fun ExerciseDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
                                     Row(Modifier.fillMaxWidth()) {
                                         row.forEach { (reps, p) ->
                                             Column(Modifier.weight(1f).padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                                Text(settings.fmtWeight(orm * p), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                                FitText(settings.fmtEstimate(orm * p), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                                 Text("$reps rep${if (reps > 1) "s" else ""}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                         }
@@ -275,7 +282,7 @@ fun ExerciseDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
                 1 -> {
                     if (stats.history.isEmpty()) item { EmptyState(Icons.Outlined.History, "Sem histórico", "Nenhum treino com este exercício ainda.") }
                     items(stats.history, key = { it.first.id }) { (w, we) ->
-                        AppCard(onClick = { nav.navigate(Routes.workoutDetail(w.id)) }) {
+                        AppCard(onClick = { nav.open(Routes.workoutDetail(w.id)) }) {
                             Text(w.name, style = MaterialTheme.typography.titleSmall)
                             Text(fmtDay(w.startedAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.height(8.dp))
@@ -296,7 +303,7 @@ fun ExerciseDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
                 }
                 else -> {
                     fun rec(title: String, r: SetRecord?, value: (SetRecord) -> String) = item {
-                        AppCard(onClick = r?.let { { nav.navigate(Routes.workoutDetail(it.workout.id)) } }) {
+                        AppCard(onClick = r?.let { { nav.open(Routes.workoutDetail(it.workout.id)) } }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconBadge(Icons.Default.EmojiEvents)
                                 Spacer(Modifier.width(12.dp))
@@ -309,7 +316,7 @@ fun ExerciseDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
                         }
                     }
                     if (ex.type.usesWeight) {
-                        rec("Maior 1RM estimado", stats.bestOneRm) { settings.fmtWeight(oneRepMax(it.set.weight ?: 0.0, it.set.reps ?: 0, settings.oneRmFormula)) + " (" + settings.describeSet(it.set, ex.type) + ")" }
+                        rec("Maior 1RM estimado", stats.bestOneRm) { settings.fmtEstimate(oneRepMax(it.set.weight ?: 0.0, it.set.reps ?: 0, settings.oneRmFormula)) + " (" + settings.describeSet(it.set, ex.type) + ")" }
                         rec("Maior peso", stats.heaviest) { settings.describeSet(it.set, ex.type) }
                         rec("Maior volume em uma série", stats.bestVolumeSet) { settings.fmtVolume(it.set.volume()) + " (" + settings.describeSet(it.set, ex.type) + ")" }
                     }
@@ -337,7 +344,7 @@ fun ExerciseEditScreen(vm: AppViewModel, nav: NavHostController, id: String) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            AppTopBar(if (existing == null) "Novo exercício" else "Editar exercício", onBack = { nav.popBackStack() }) {
+            AppTopBar(if (existing == null) "Novo exercício" else "Editar exercício", onBack = { nav.back() }) {
                 Button(
                     onClick = { vm.saveCustomExercise(ex.copy(name = ex.name.trim())); nav.popBackStack() },
                     enabled = ex.name.isNotBlank(), modifier = Modifier.padding(end = 8.dp),
@@ -352,21 +359,21 @@ fun ExerciseEditScreen(vm: AppViewModel, nav: NavHostController, id: String) {
             OutlinedTextField(ex.name, { ex = ex.copy(name = it) }, label = { Text("Nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Text("Tipo", style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ExerciseType.entries.forEach { t -> FilterChip(ex.type == t, { ex = ex.copy(type = t) }, label = { Text(t.label) }) }
+                ExerciseType.entries.forEach { t -> AppChip(ex.type == t, { ex = ex.copy(type = t) }, label = { Text(t.label) }) }
             }
             Text("Músculo principal", style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuscleGroup.entries.forEach { m -> FilterChip(ex.muscle == m, { ex = ex.copy(muscle = m, secondary = ex.secondary - m) }, label = { Text(m.label) }) }
+                MuscleGroup.entries.forEach { m -> AppChip(ex.muscle == m, { ex = ex.copy(muscle = m, secondary = ex.secondary - m) }, label = { Text(m.label) }) }
             }
             Text("Músculos secundários", style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MuscleGroup.entries.filter { it != ex.muscle }.forEach { m ->
-                    FilterChip(m in ex.secondary, { ex = ex.copy(secondary = if (m in ex.secondary) ex.secondary - m else ex.secondary + m) }, label = { Text(m.label) })
+                    AppChip(m in ex.secondary, { ex = ex.copy(secondary = if (m in ex.secondary) ex.secondary - m else ex.secondary + m) }, label = { Text(m.label) })
                 }
             }
             Text("Equipamento", style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Equipment.entries.forEach { e -> FilterChip(ex.equipment == e, { ex = ex.copy(equipment = e) }, label = { Text(e.label) }) }
+                Equipment.entries.forEach { e -> AppChip(ex.equipment == e, { ex = ex.copy(equipment = e) }, label = { Text(e.label) }) }
             }
             Spacer(Modifier.height(40.dp))
         }
@@ -374,4 +381,4 @@ fun ExerciseEditScreen(vm: AppViewModel, nav: NavHostController, id: String) {
 }
 
 @Composable
-fun Modifier.verticalScrollCompat(): Modifier = this.verticalScroll(rememberScrollState())
+fun Modifier.verticalScrollCompat(): Modifier = this.fadingScroll(rememberScrollState())

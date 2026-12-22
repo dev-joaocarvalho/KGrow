@@ -129,6 +129,48 @@ private fun NavScope.screenPopExit(): ExitTransition {
     return fadeOut(tween(200)) + slideOutHorizontally(slideSpring) { it / 3 } + scaleOut(depthOut, targetScale = 0.97f)
 }
 
+/** Últimos toques de navegação, para um toque duplo valer como um só. */
+private object NavTaps {
+    var route = ""
+    var openedAt = 0L
+    var backAt = -10_000L
+}
+
+/** Abre uma tela. Tocar duas vezes no mesmo item abre só uma, em vez de empilhar cópias. */
+fun NavHostController.open(route: String) {
+    val now = android.os.SystemClock.uptimeMillis()
+    if (route == NavTaps.route && now - NavTaps.openedAt in 0..600) return
+    NavTaps.route = route
+    NavTaps.openedAt = now
+    navigate(route)
+}
+
+/** Volta uma tela. O segundo toque rápido fecharia também a tela de trás e deixaria o app vazio. */
+fun NavHostController.back() {
+    val now = android.os.SystemClock.uptimeMillis()
+    if (previousBackStackEntry == null || now - NavTaps.backAt in 0..350) return
+    NavTaps.backAt = now
+    NavTaps.route = ""
+    popBackStack()
+}
+
+/**
+ * Fecha uma tela cujo conteúdo deixou de existir (treino concluído, item excluído). Enquanto a animação de saída
+ * roda, a tela antiga ainda está montada: sem conferir o destino, ela fecharia a tela que acabou de abrir.
+ */
+fun NavHostController.closeIfStillOn(route: String) {
+    if (currentDestination?.route == route) popBackStack()
+}
+
+/**
+ * Abre uma aba vindo de fora (widget, notificação). As telas abertas por cima são fechadas antes:
+ * guardadas junto com a aba, elas voltariam no lugar dela.
+ */
+private fun NavHostController.openTab(route: String) {
+    while (tabIndex(currentDestination?.route) < 0 && previousBackStackEntry != null && popBackStack()) Unit
+    if (currentDestination?.route != route) navigateTab(route)
+}
+
 fun NavHostController.navigateTab(route: String) = navigate(route) {
     popUpTo(graph.findStartDestination().id) { saveState = true }
     launchSingleTop = true
@@ -150,7 +192,7 @@ fun KGrowApp(vm: AppViewModel) {
         val r = openRoute ?: return@LaunchedEffect
         if (backStack == null) return@LaunchedEffect
         vm.openRoute.value = null
-        if (route != r) { if (tabs.any { it.route == r }) nav.navigateTab(r) else nav.navigate(r) { launchSingleTop = true } }
+        if (route != r) { if (tabs.any { it.route == r }) nav.openTab(r) else nav.navigate(r) { launchSingleTop = true } }
     }
 
     val showTabs = route in tabs.map { it.route }
@@ -329,8 +371,8 @@ private fun PillTabs(route: String?, primary: Color, onSelect: (String) -> Unit)
                                 slideInVertically(spring(dampingRatio = 0.6f, stiffness = 500f)) { it / 2 },
                             exit = fadeOut(tween(120)) + shrinkVertically(tween(180)),
                         ) {
-                            Text(
-                                t.label, color = tint, fontWeight = FontWeight.Bold, maxLines = 1,
+                            FitText(
+                                t.label, Modifier.padding(horizontal = 8.dp), color = tint, fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.labelSmall,
                             )
                         }

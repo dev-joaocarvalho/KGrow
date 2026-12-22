@@ -37,6 +37,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.kgrow.app.ui.art.BodyMap
+import com.kgrow.app.ui.art.MuscleImage
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -75,14 +79,16 @@ fun TodayPlanCard(
     personal: List<String> = emptyList(),
     checkIn: CheckIn? = null,
     onCheckIn: (() -> Unit)? = null,
+    restReason: String? = null,
 ) {
     if (plans.isEmpty()) return
     var expanded by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable(plans.first().template) { mutableStateOf(plans.first().template.name) }
     val plan = plans.firstOrNull { it.template.name == selected } ?: plans.first()
-    val rest = plan.restRecommended && plan == plans.first()
+    val rest = (plan.restRecommended || restReason != null) && plan == plans.first()
     val primary = MaterialTheme.colorScheme.primary
     val accent = if (rest) AlmostYellow else primary
+    val accentText = accent.legible()
     val readiness = plan.template.focus.map { recovery[it]?.percent ?: 1f }.average().toFloat()
     val stimulus = plan.exercises.mapNotNull { Hypertrophy.rating(it.exercise)?.score }.average().takeIf { !it.isNaN() } ?: 0.0
 
@@ -109,7 +115,7 @@ fun TodayPlanCard(
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 if (rest) "DESCANSO RECOMENDADO" else if (plan == plans.first()) "TREINO PERFEITO DE HOJE" else "FOCO ALTERNATIVO",
-                                style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = accent, letterSpacing = 0.8.sp,
+                                style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = accentText, letterSpacing = 0.8.sp,
                             )
                         }
                         Spacer(Modifier.height(10.dp))
@@ -119,12 +125,12 @@ fun TodayPlanCard(
                             label = "plan",
                         ) { t ->
                             Column {
-                                Text(if (plan.template == t) plan.title else t.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, lineHeight = 32.sp)
+                                Text(if (rest && restReason != null) "Dia de descanso" else if (plan.template == t) plan.title else t.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, lineHeight = 32.sp)
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    if (plan.template == t) plan.reason else t.subtitle,
+                                    if (rest && restReason != null) restReason else if (plan.template == t) plan.reason else t.subtitle,
                                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = if (expanded) 6 else 2, overflow = TextOverflow.Ellipsis,
+                                    maxLines = if (expanded || rest) 6 else 2, overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -140,15 +146,17 @@ fun TodayPlanCard(
                     }
                 }
 
-                Spacer(Modifier.height(16.dp))
-                // Números do treino
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Números do treino; no dia de descanso o cartão fica só com o recado
+                if (!rest) {
+                    Spacer(Modifier.height(16.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     HeroStat(Icons.Outlined.Schedule, DailyPlanner.minutesLabel(plan.minutes), "duração", Modifier.weight(1f))
                     HeroStat(Icons.Outlined.Layers, "${plan.workingSets}", "séries", Modifier.weight(1f))
                     HeroStat(
                         Icons.Outlined.LocalFireDepartment, String.format(java.util.Locale("pt", "BR"), "%.1f", stimulus),
                         "estímulo /5", Modifier.weight(1f), highlight = true,
                     )
+                    }
                 }
 
                 Spacer(Modifier.height(16.dp))
@@ -176,8 +184,8 @@ fun TodayPlanCard(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { expanded = !expanded }.padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                 ) {
-                    Text(
-                        if (expanded) "Esconder detalhes" else "Ver os ${plan.exercises.size} exercícios e ajustes",
+                    FitText(
+                        if (expanded) "Esconder detalhes" else if (rest) "Ver o treino sugerido: ${plan.template.title}" else "Ver os ${plan.exercises.size} exercícios e ajustes", Modifier.weight(1f, fill = false),
                         style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.width(4.dp))
@@ -201,7 +209,7 @@ fun TodayPlanCard(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(m.label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.width(8.dp))
-                                Text("${(r * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = recoveryColor(r), fontWeight = FontWeight.Bold)
+                                Text("${(r * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = recoveryColor(r).legible(), fontWeight = FontWeight.Bold)
                             }
                             Spacer(Modifier.height(4.dp))
                             Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))) {
@@ -312,8 +320,8 @@ private fun HeroStat(icon: androidx.compose.ui.graphics.vector.ImageVector, valu
     ) {
         Icon(icon, null, Modifier.size(16.dp), tint = c)
         Spacer(Modifier.height(4.dp))
-        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        FitText(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+        FitText(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -331,7 +339,7 @@ private fun CoachInsights(insights: List<Insight>) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(16.dp), tint = VShapeColor)
             Spacer(Modifier.width(6.dp))
-            Text("Coach adaptativo", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = VShapeColor)
+            Text("Coach adaptativo", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = VShapeColor.legible())
         }
         shown.forEach { ins ->
             val c = when (ins.kind) {
@@ -369,7 +377,7 @@ private fun PlanRow(n: Int, pe: PlannedExercise, settings: Settings, onClick: ()
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
-            ExerciseThumb(pe.exercise.id, 52.dp)
+            ExerciseThumb(pe.exercise, 52.dp)
             Box(
                 Modifier.align(Alignment.TopStart).offset((-4).dp, (-4).dp).size(20.dp).clip(CircleShape)
                     .background(muscleColor(pe.exercise.muscle)),
@@ -398,11 +406,11 @@ private fun PlanRow(n: Int, pe: PlannedExercise, settings: Settings, onClick: ()
                     Spacer(Modifier.width(4.dp))
                 }
                 pe.tag?.let { tag ->
-                    val c = when {
+                    val c = (when {
                         tag.startsWith("+") || tag == "mais estímulo" -> ReadyGreen
                         tag.startsWith("−") || tag == "deload" -> AlmostYellow
                         else -> VShapeColor
-                    }
+                    }).legible()
                     Text(
                         tag, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = c, maxLines = 1,
                         modifier = Modifier.clip(CircleShape).background(c.copy(alpha = 0.14f)).padding(horizontal = 6.dp, vertical = 1.dp),
@@ -416,31 +424,44 @@ private fun PlanRow(n: Int, pe: PlannedExercise, settings: Settings, onClick: ()
             if (w != null) {
                 Text(settings.fmtWeight(w), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                 pe.suggestion?.targetReps?.let { Text("$it reps", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            } else if (pe.suggestion?.firstTime == true) Text("novo", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = VShapeColor)
+            } else if (pe.suggestion?.firstTime == true) Text("novo", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = VShapeColor.legible())
         }
     }
 }
 
-/** Recuperação de cada músculo em porcentagem, com quando volta a ficar 100%. */
+/** Recuperação de cada músculo: o mapa do corpo mostra onde ainda falta e os anéis dão a porcentagem. */
 @Composable
 fun RecoveryCard(recovery: Map<MuscleGroup, MuscleRecovery>, onClick: (() -> Unit)? = null) {
     val list = Recovery.tracked.map { m -> recovery[m] ?: MuscleRecovery(m, 1f, null, null) }
-    val ready = list.count { it.ready }
+    val waiting = list.filter { !it.ready }.sortedBy { it.percent }
     val avg = list.map { it.percent }.average().toFloat()
     AppCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Recuperação muscular", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    if (ready == list.size) "Todos os músculos 100% prontos" else "$ready de ${list.size} prontos · média ${(avg * 100).toInt()}%",
+                    if (waiting.isEmpty()) "Corpo inteiro pronto para treinar"
+                    else "${list.size - waiting.size} de ${list.size} prontos · média ${(avg * 100).toInt()}%",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (onClick != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
+        val appear = remember { Animatable(0f) }
+        LaunchedEffect(Unit) { appear.animateTo(1f, tween(900, easing = FastOutSlowInEasing)) }
+        BodyMap(
+            Modifier.fillMaxWidth().height(224.dp).semantics {
+                contentDescription = if (waiting.isEmpty()) "Mapa do corpo: todos os músculos prontos"
+                else "Mapa do corpo: recuperando " + waiting.joinToString { "${it.muscle.label} ${(it.percent * 100).toInt()}%" }
+            },
+        ) { m ->
+            // Quem já está pronto fica suave, para o olho ir direto no que ainda recupera
+            recovery[m]?.let { r -> recoveryColor(r.percent).copy(alpha = (if (r.ready) 0.62f else 1f) * appear.value) }
+        }
+        Spacer(Modifier.height(18.dp))
         list.chunked(5).forEachIndexed { row, chunk ->
-            if (row > 0) Spacer(Modifier.height(12.dp))
+            if (row > 0) Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth()) {
                 chunk.forEachIndexed { col, r -> RecoveryDial(r, Modifier.weight(1f), delay = (row * 5 + col) * 40) }
                 repeat(5 - chunk.size) { Spacer(Modifier.weight(1f)) }
@@ -449,6 +470,7 @@ fun RecoveryCard(recovery: Map<MuscleGroup, MuscleRecovery>, onClick: (() -> Uni
     }
 }
 
+/** Imagem do músculo dentro do anel de recuperação, com a porcentagem e quando fica pronto. */
 @Composable
 private fun RecoveryDial(r: MuscleRecovery, modifier: Modifier, delay: Int) {
     val anim = remember { Animatable(0f) }
@@ -459,26 +481,20 @@ private fun RecoveryDial(r: MuscleRecovery, modifier: Modifier, delay: Int) {
     val c = recoveryColor(r.percent)
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
-                val st = Stroke(width = 4.5.dp.toPx(), cap = StrokeCap.Round)
+                val st = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
                 val inset = st.width / 2
                 val sz = Size(size.width - st.width, size.height - st.width)
                 val tl = Offset(inset, inset)
                 drawArc(track, -90f, 360f, false, tl, sz, style = st)
                 drawArc(c, -90f, 360f * anim.value.coerceAtLeast(0.01f), false, tl, sz, style = st)
             }
-            Text(
-                "${(anim.value * 100).toInt()}%",
-                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
-                color = if (r.ready) c else MaterialTheme.colorScheme.onSurface,
-            )
+            MuscleImage(r.muscle, c, Modifier.size(44.dp).clip(CircleShape))
         }
-        Spacer(Modifier.height(5.dp))
-        Text(r.muscle.label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(
-            if (r.ready) "pronto" else Recovery.fmtReady(r.readyAt),
-            style = MaterialTheme.typography.labelSmall, color = if (r.ready) c else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-        )
+        Spacer(Modifier.height(6.dp))
+        Text("${(anim.value * 100).toInt()}%", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = c.legible())
+        Text(r.muscle.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (!r.ready) Text(Recovery.fmtReady(r.readyAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
 }

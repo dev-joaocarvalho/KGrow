@@ -53,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kgrow.app.AppViewModel
 import com.kgrow.app.R
 import com.kgrow.app.data.*
+import kotlin.math.roundToInt
 import com.kgrow.app.ui.components.*
 import java.time.LocalDate
 
@@ -72,18 +73,26 @@ fun OnboardingDialog(vm: AppViewModel) {
     var name by rememberSaveable { mutableStateOf(s.userName) }
     var age by rememberSaveable { mutableStateOf(s.age?.toString() ?: "") }
     var height by rememberSaveable { mutableStateOf(s.heightCm?.toString() ?: "") }
-    var weight by rememberSaveable { mutableStateOf(s.profileWeightKg?.let { fmtNum(it, 1) } ?: "") }
+    var weight by rememberSaveable { mutableStateOf(Nutrition.currentWeight(s, data.body)?.let { fmtNum(it, 1) } ?: "") }
     // Enquanto a pessoa não mexer, as escolhas seguem o recomendado
     var goalTouched by rememberSaveable { mutableStateOf(false) }
     var routineTouched by rememberSaveable { mutableStateOf(false) }
     fun set(block: (Settings) -> Settings) = vm.updateSettings(block)
 
+    val validAge = age.trim().toIntOrNull()?.takeIf { it in 14..90 }
+    // Aceita 178 ou 1,78
+    val validHeight = parseNum(height)?.let { if (it < 3) it * 100 else it }?.roundToInt()?.takeIf { it in 120..230 }
+    val validWeight = parseNum(weight)?.takeIf { it in 30.0..300.0 }
+
     fun saveBody() {
-        val a = age.trim().toIntOrNull()?.takeIf { it in 14..90 }
-        val h = parseNum(height)?.let { if (it < 3) it * 100 else it }?.toInt()?.takeIf { it in 120..230 }
-        val w = parseNum(weight)?.takeIf { it in 30.0..300.0 }
-        set { it.copy(userName = name.trim(), birthYear = a?.let { LocalDate.now().year - it } ?: it.birthYear, heightCm = h ?: it.heightCm, profileWeightKg = w ?: it.profileWeightKg) }
-        if (w != null && vm.data.value.body.none { it.weightKg != null }) vm.saveBody(BodyEntry(weightKg = w))
+        val w = validWeight ?: return
+        set { it.copy(userName = name.trim(), birthYear = LocalDate.now().year - (validAge ?: return@set it), heightCm = validHeight ?: it.heightCm, profileWeightKg = w) }
+        // O peso informado agora vale mais que um registro antigo; no mesmo dia só corrige o de hoje
+        val last = vm.data.value.body.filter { it.weightKg != null }.maxByOrNull { it.date }
+        when {
+            last == null || kotlin.math.abs(last.weightKg!! - w) > 0.05 && last.date.toLocalDate() != LocalDate.now() -> vm.saveBody(BodyEntry(weightKg = w))
+            last.date.toLocalDate() == LocalDate.now() -> vm.saveBody(last.copy(weightKg = w))
+        }
     }
     fun next() {
         if (step == 1) saveBody()
@@ -95,7 +104,7 @@ fun OnboardingDialog(vm: AppViewModel) {
     }
     fun back() { forward = false; if (step > 0) step-- }
     val canNext = when (step) {
-        1 -> s.sex != null && age.toIntOrNull() != null && parseNum(height) != null && parseNum(weight) != null
+        1 -> s.sex != null && validAge != null && validHeight != null && validWeight != null
         else -> true
     }
 
@@ -130,10 +139,14 @@ fun OnboardingDialog(vm: AppViewModel) {
                             (slideOutHorizontally(tween(220)) { -it / 4 * dir } + fadeOut(tween(160)))
                     },
                 ) { st ->
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 16.dp)) {
+                    Column(Modifier.fillMaxSize().fadingScroll(rememberScrollState()).padding(top = 12.dp, bottom = 16.dp)) {
                         when (st) {
                             0 -> Welcome()
                             1 -> {
+                                // Só reclama de um campo quando a pessoa já terminou de digitar ou passou para o próximo
+                                val badAge = validAge == null && (age.length >= 2 || age.isNotEmpty() && height.isNotEmpty())
+                                val badHeight = validHeight == null && (height.length >= 3 || height.isNotEmpty() && weight.isNotEmpty())
+                                val badWeight = validWeight == null && weight.length >= 2
                                 StepTitle("Sobre você", "Com isso o coach calcula sua recuperação, suas calorias e o que funciona melhor para o seu corpo.")
                                 OutlinedTextField(
                                     name, { name = it }, label = { Text("Como podemos te chamar?") }, singleLine = true,
@@ -153,10 +166,19 @@ fun OnboardingDialog(vm: AppViewModel) {
                                 }
                                 Spacer(Modifier.height(14.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    NumberField("Idade", age, "anos", Modifier.weight(1f)) { age = it.filter(Char::isDigit).take(2) }
-                                    NumberField("Altura", height, "cm", Modifier.weight(1f)) { height = it.take(5) }
-                                    NumberField("Peso", weight, "kg", Modifier.weight(1f)) { weight = it.take(5) }
+                                    NumberField("Idade", age, "anos", Modifier.weight(1f), badAge) { age = it.filter(Char::isDigit).take(2) }
+                                    NumberField("Altura", height, "cm", Modifier.weight(1f), badHeight) { height = it.take(5) }
+                                    NumberField("Peso", weight, "kg", Modifier.weight(1f), badWeight) { weight = it.take(5) }
                                 }
+                                // Diz o que corrigir, em vez de só deixar o botão apagado
+                                Note(
+                                    when {
+                                        badAge -> "Confira a idade: o app atende de 14 a 90 anos."
+                                        badHeight -> "Confira a altura em centímetros, por exemplo 175."
+                                        badWeight -> "Confira o peso em quilos, por exemplo 72,5."
+                                        else -> null
+                                    },
+                                )
                                 Spacer(Modifier.height(8.dp))
                                 Label("Fora da academia, seu dia é")
                                 ActivityGrid(s.activity) { a -> set { it.copy(activity = a) } }
@@ -198,7 +220,7 @@ fun OnboardingDialog(vm: AppViewModel) {
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Equipment.entries.filter { it != Equipment.BODYWEIGHT && it != Equipment.OTHER }.forEach { eq ->
                                         val on = eq in s.gymEquipment
-                                        FilterChip(
+                                        AppChip(
                                             on, { vm.setEquipment(eq, !on) },
                                             label = { Text(eq.label, modifier = Modifier.padding(vertical = 8.dp)) },
                                             leadingIcon = if (on) { { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,
@@ -485,9 +507,9 @@ private fun OptionCard(title: String, detail: String, selected: Boolean, index: 
 private fun Modifier.graphicsLayerScale(s: Float) = this.then(Modifier.graphicsLayer(scaleX = s, scaleY = s))
 
 @Composable
-private fun NumberField(label: String, value: String, suffix: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+private fun NumberField(label: String, value: String, suffix: String, modifier: Modifier = Modifier, error: Boolean = false, onChange: (String) -> Unit) {
     OutlinedTextField(
-        value, onChange, modifier,
+        value, onChange, modifier, isError = error,
         label = { Text(label) }, suffix = { Text(suffix) }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         shape = RoundedCornerShape(16.dp),

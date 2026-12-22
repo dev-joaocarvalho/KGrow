@@ -121,7 +121,8 @@ object Coach {
 
         val work = w.exercises.flatMap { it.sets.filter { s -> s.type != SetType.WARMUP } }
         val done = work.count { it.done }
-        val completion = if (work.isEmpty()) 0.0 else done.toDouble() / work.size
+        val planned = maxOf(work.size, w.plannedSets)
+        val completion = if (planned == 0) 0.0 else done.toDouble() / planned
 
         // Recordes e evolução por exercício
         var prs = 0
@@ -218,7 +219,7 @@ object Coach {
             else -> "Treino concluído"
         }
         val summary = buildList {
-            add("$done de ${work.size} séries")
+            add("$done de $planned séries")
             if (prs > 0) add("$prs ${if (prs == 1) "recorde" else "recordes"}")
             if (ups > 0) add("$ups ${if (ups == 1) "exercício evoluiu" else "exercícios evoluíram"}")
         }.joinToString(" · ")

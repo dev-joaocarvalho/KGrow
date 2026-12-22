@@ -4,7 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,7 +76,7 @@ fun LineChart(
                     detectTapGestures { pick(it.x) }
                 }
                 .pointerInput(points) {
-                    detectDragGestures { change, _ ->
+                    detectHorizontalDragGestures { change, _ ->
                         val step = if (points.size > 1) size.width / (points.size - 1).toFloat() else 1f
                         selected = kotlin.math.round(change.position.x / step).toInt().coerceIn(0, points.lastIndex)
                     }

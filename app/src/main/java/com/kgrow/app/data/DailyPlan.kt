@@ -241,7 +241,7 @@ object DailyPlanner {
                 val mid = (target.first + target.last) / 2.0
                 val need = ((mid - (weekSets[m] ?: 0.0)) / mid).coerceIn(0.15, 1.0)
                 val readiness = if (r < 0.5) r * 0.3 else r
-                val w = settings.muscleWeight(m) * (if (settings.focus == TrainingFocus.V_SHAPE) adapt.priorityBoost[m] ?: 1.0 else 1.0)
+                val w = settings.muscleWeight(m) * (adapt.priorityBoost[m] ?: 1.0)
                 score += w * readiness * (0.45 + 0.55 * need)
                 wsum += settings.muscleWeight(m)
             }
@@ -371,7 +371,8 @@ object DailyPlanner {
                 out.size == 1 && compound && slot.muscle != out.first().exercise.muscle -> 1
                 else -> 0
             }
-            out += PlannedExercise(ex, sets, if (adapt.deload) warmups.coerceAtMost(1) else warmups, p, Hypertrophy.nextLoad(ex, workouts, settings), reduced, tag, note)
+            val load = if (adapt.deload) Hypertrophy.deloadLoad(ex, workouts, settings) else Hypertrophy.nextLoad(ex, workouts, settings)
+            out += PlannedExercise(ex, sets, if (adapt.deload) warmups.coerceAtMost(1) else warmups, p, load, reduced, tag, note)
             coreFlags += slot.core
         }
         fun secs(pe: PlannedExercise) = pe.sets * (45 + pe.prescription.restSec) + pe.warmups * 90
@@ -426,5 +427,5 @@ object DailyPlanner {
             )
         }
 
-    fun minutesLabel(min: Int) = if (min >= 60) "${min / 60}h${(min % 60).toString().padStart(2, '0')}" else "$min min"
+    fun minutesLabel(min: Int) = fmtDurationShort(min * 60_000L)
 }

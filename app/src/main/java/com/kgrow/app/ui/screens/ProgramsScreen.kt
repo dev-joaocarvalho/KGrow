@@ -1,5 +1,6 @@
 package com.kgrow.app.ui.screens
 
+import com.kgrow.app.ui.back
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.*
@@ -36,10 +37,10 @@ fun ProgramsScreen(vm: AppViewModel, nav: NavHostController) {
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { AppTopBar("Programas prontos", onBack = { nav.popBackStack() }) },
+        topBar = { AppTopBar("Programas prontos", onBack = { nav.back() }) },
     ) { pad ->
-        LazyColumn(
-            Modifier.padding(pad).fillMaxSize(),
+        FadingList(
+            Modifier.fillMaxSize(), pad = pad,
             contentPadding = PaddingValues(horizontal = sp.screen, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(sp.gap),
         ) {
@@ -51,7 +52,7 @@ fun ProgramsScreen(vm: AppViewModel, nav: NavHostController) {
             }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(filters.size) { i -> FilterChip(filter == i, { filter = i }, label = { Text(filters[i]) }) }
+                    items(filters.size) { i -> AppChip(filter == i, { filter = i }, label = { Text(filters[i]) }) }
                 }
             }
             items(list, key = { it.id }) { p ->
@@ -72,7 +73,7 @@ fun ProgramsScreen(vm: AppViewModel, nav: NavHostController) {
                         Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Pill("${p.daysPerWeek}x por semana", color = MaterialTheme.colorScheme.primary, textColor = MaterialTheme.colorScheme.onPrimary)
                         Pill(p.level)
                     }

@@ -110,7 +110,7 @@ fun AnimatedText(text: String, style: TextStyle = LocalTextStyle.current, color:
         },
         label = "text",
         modifier = modifier,
-    ) { t -> Text(t, style = style, color = color, maxLines = 1) }
+    ) { t -> FitText(t, style = style, color = color) }
 }
 
 enum class Celebration { SMALL, BIG, WATER }

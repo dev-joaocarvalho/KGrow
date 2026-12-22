@@ -1,5 +1,8 @@
 package com.kgrow.app.ui.screens
 
+import com.kgrow.app.ui.open
+import com.kgrow.app.ui.closeIfStillOn
+import com.kgrow.app.ui.back
 import androidx.compose.animation.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -20,6 +23,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -39,7 +45,7 @@ import com.kgrow.app.ui.theme.LocalSpacing
 import com.kgrow.app.ui.theme.TagColors
 import kotlinx.coroutines.delay
 
-fun parseNum(s: String): Double? = s.replace(',', '.').toDoubleOrNull()
+fun parseNum(s: String): Double? = s.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,7 +55,7 @@ fun ActiveWorkoutScreen(vm: AppViewModel, nav: NavHostController) {
     val rest by vm.rest.collectAsStateWithLifecycle()
     val w = data.active
     val cycle = remember(data.workouts, settings) { Periodization.current(data.workouts, settings) }
-    val deloadWorkout = w?.name?.contains("deload", ignoreCase = true) == true
+    val deloadWorkout = w?.isDeload == true
     val rirAdjust: (String) -> String = { r -> if (deloadWorkout) "3–4" else Periodization.shiftRir(r, cycle.rirOffset) }
     val sp = LocalSpacing.current
 
@@ -69,7 +75,7 @@ fun ActiveWorkoutScreen(vm: AppViewModel, nav: NavHostController) {
     val scope = rememberCoroutineScope()
 
     if (w == null) {
-        LaunchedEffect(Unit) { nav.popBackStack() }
+        LaunchedEffect(Unit) { nav.closeIfStillOn(Routes.WORKOUT) }
         return
     }
 
@@ -85,15 +91,16 @@ fun ActiveWorkoutScreen(vm: AppViewModel, nav: NavHostController) {
         contentWindowInsets = WindowInsets(0),
         topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.Default.KeyboardArrowDown, "Minimizar") } },
+                navigationIcon = { IconButton(onClick = { nav.back() }) { Icon(Icons.Default.KeyboardArrowDown, "Minimizar") } },
                 title = {
                     Column(Modifier.clickable { showRename = true }) {
-                        Text(w.name, fontWeight = FontWeight.ExtraBold, maxLines = 1, style = MaterialTheme.typography.titleMedium)
+                        Text(w.name, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                         Text(fmtDuration(w.durationMillis(now)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showPlates = 60.0 }) { Icon(Icons.Outlined.Calculate, "Calculadora de anilhas") }
+                    // Em tela estreita o nome do treino fica com o espaço; as anilhas seguem no menu de cada série
+                    if (LocalConfiguration.current.screenWidthDp >= 380) IconButton(onClick = { showPlates = 60.0 }) { Icon(Icons.Outlined.Calculate, "Calculadora de anilhas") }
                     IconButton(onClick = { vm.startRest("Descanso", settings.defaultRest) }) { Icon(Icons.Outlined.Timer, "Timer") }
                     Button(onClick = { showFinish = true }, contentPadding = PaddingValues(horizontal = 16.dp), modifier = Modifier.padding(end = 8.dp)) {
                         Text("Concluir")
@@ -123,7 +130,7 @@ fun ActiveWorkoutScreen(vm: AppViewModel, nav: NavHostController) {
                 val i = nextUp?.third ?: return@NextUpBanner
                 scope.launch { listState.animateScrollToItem(1 + i) }
             }
-            LazyColumn(
+            FadingList(
                 Modifier.fillMaxSize().imePadding(),
                 state = listState,
                 contentPadding = PaddingValues(
@@ -149,12 +156,12 @@ fun ActiveWorkoutScreen(vm: AppViewModel, nav: NavHostController) {
                     ActiveExerciseCard(
                         vm = vm, ex = ex, data = data, settings = settings,
                         isLast = idx == w.exercises.lastIndex, isFirst = idx == 0, linkedNext = linkedNext,
-                        onOpen = { nav.navigate(Routes.exercise(ex.exerciseId)) },
+                        onOpen = { nav.open(Routes.exercise(ex.exerciseId)) },
                         onReplace = { smartSwapFor = ex },
                         onRest = { restDialogFor = ex },
                         onNotes = { notesFor = ex },
                         onPlates = { kg -> showPlates = kg },
-                        rirAdjust = rirAdjust,
+                        rirAdjust = rirAdjust, deload = deloadWorkout,
                     )
                     }
                 }
@@ -192,7 +199,7 @@ fun ActiveWorkoutScreen(vm: AppViewModel, nav: NavHostController) {
             onDismiss = { showPicker = false; replaceTarget = null },
             onPicked = { ids ->
                 val target = replaceTarget
-                if (target != null) vm.replaceExercise(target, ids.first()) else vm.addExercisesToActive(ids)
+                if (target != null) vm.smartReplace(target, ids.first(), noEquipment = false) else vm.addExercisesToActive(ids)
                 showPicker = false; replaceTarget = null
             },
         )
@@ -290,6 +297,7 @@ private fun ActiveExerciseCard(
     onNotes: () -> Unit,
     onPlates: (Double) -> Unit,
     rirAdjust: (String) -> String = { it },
+    deload: Boolean = false,
 ) {
     val info = vm.exercise(ex.exerciseId, data)
     val type = info?.type ?: ExerciseType.WEIGHT_REPS
@@ -300,8 +308,8 @@ private fun ActiveExerciseCard(
 
     Column {
         AppCard(padding = 0.dp) {
-            Row {
-                if (groupColor != null) Box(Modifier.width(4.dp).fillMaxHeight().background(groupColor))
+            // Faixa colorada na lateral marca os exercícios do mesmo superset
+            Row(Modifier.drawBehind { groupColor?.let { drawRect(it, size = size.copy(width = 4.dp.toPx())) } }) {
                 Column(Modifier.animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 400f)).padding(vertical = 12.dp)) {
                     Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
@@ -312,13 +320,13 @@ private fun ActiveExerciseCard(
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text(info?.name ?: "Exercício removido", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, maxLines = 2)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 2.dp)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 4.dp)) {
                                     if (groupColor != null) Pill("Superset", color = groupColor.copy(alpha = 0.18f), textColor = groupColor)
                                     if (ex.repRange.isNotBlank()) Pill("${ex.repRange} reps")
+                                    Pill("⏱ ${fmtSeconds(vm.restFor(ex.exerciseId, ex.restSeconds))}", modifier = Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable(onClick = onRest))
                                 }
                             }
                         }
-                        Pill("⏱ ${fmtSeconds(vm.restFor(ex.exerciseId, ex.restSeconds))}", modifier = Modifier.clickable(onClick = onRest))
                         Box {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Opções") }
                             DropdownMenu(menu, { menu = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
@@ -342,15 +350,14 @@ private fun ActiveExerciseCard(
                     }
                     if (!permanentNote.isNullOrBlank()) NoteLine(permanentNote, pinned = true)
                     if (ex.notes.isNotBlank()) NoteLine(ex.notes, pinned = false)
-                    if (settings.hypertrophyCoach && info != null) CoachStrip(info, data.workouts, settings, rirAdjust) { kg, reps -> vm.applySuggestion(ex.id, kg, reps) }
+                    if (settings.hypertrophyCoach && info != null) CoachStrip(info, data.workouts, settings, rirAdjust, deload) { kg, reps -> vm.applySuggestion(ex.id, kg, reps) }
 
                     Spacer(Modifier.height(8.dp))
                     SetHeader(type, settings)
                     var normalIndex = 0
-                    var prevIndex = 0
-                    ex.sets.forEach { set ->
+                    ex.sets.forEachIndexed { i, set ->
                         val label = if (set.type == SetType.NORMAL) "${++normalIndex}" else set.type.short
-                        val prev = previous.getOrNull(prevIndex++)
+                        val prev = matchingPrevious(ex.sets, i, previous)
                         key(set.id) {
                             Box(Modifier.popIn()) { SetRow(vm, ex, set, label, prev, type, settings, onPlates) }
                         }
@@ -385,8 +392,8 @@ private fun SetHeader(type: ExerciseType, settings: Settings) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         val st = MaterialTheme.typography.labelSmall
         val c = MaterialTheme.colorScheme.onSurfaceVariant
-        Text("SÉRIE", Modifier.width(colSet), style = st, color = c, textAlign = TextAlign.Center)
-        if (settings.showPrevious) Text("ANTERIOR", Modifier.weight(1.3f), style = st, color = c, textAlign = TextAlign.Center)
+        FitText("SÉRIE", Modifier.width(colSet), style = st, color = c, textAlign = TextAlign.Center)
+        if (settings.showPrevious) FitText("ANTERIOR", Modifier.weight(1.3f), style = st, color = c, textAlign = TextAlign.Center)
         if (type.usesWeight) Text(if (type == ExerciseType.WEIGHTED_BODYWEIGHT) "+${settings.unit.label.uppercase()}" else settings.unit.label.uppercase(), Modifier.weight(1f), style = st, color = c, textAlign = TextAlign.Center)
         if (type.usesDistance) Text("KM", Modifier.weight(1f), style = st, color = c, textAlign = TextAlign.Center)
         if (type.usesReps) Text("REPS", Modifier.weight(1f), style = st, color = c, textAlign = TextAlign.Center)
@@ -480,14 +487,14 @@ private fun SetRow(
             }
             // anterior
             if (settings.showPrevious) {
-                Text(
+                FitText(
                     prev?.let { settings.describeSet(it, type) } ?: "—",
                     modifier = Modifier.weight(1.3f).clip(MaterialTheme.shapes.small).clickable(enabled = prev != null) {
                         prev?.let { p -> vm.updateSet(ex.id, set.id) { it.copy(weight = p.weight, reps = p.reps, durationSec = p.durationSec, distanceKm = p.distanceKm) } }
                     }.padding(vertical = 8.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center, maxLines = 1,
+                    textAlign = TextAlign.Center,
                 )
             }
             val cellMod = Modifier.padding(horizontal = 3.dp)
@@ -562,7 +569,7 @@ fun RestPickerDialog(current: Int, onPick: (Int?) -> Unit, onDismiss: () -> Unit
                 options.chunked(4).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
                         row.forEach { sec ->
-                            FilterChip(
+                            AppChip(
                                 selected = sec == current,
                                 onClick = { onPick(sec); onDismiss() },
                                 label = { Text(if (sec == 0) "Off" else fmtSeconds(sec), Modifier.fillMaxWidth(), textAlign = TextAlign.Center) },
@@ -594,7 +601,7 @@ private fun FinishDialog(vm: AppViewModel, w: Workout, settings: Settings, onDis
         title = { Text("Concluir treino?") },
         text = {
             Column {
-                Text("${fmtDurationShort(w.durationMillis())} · ${settings.fmtVolume(w.volume(settings.countWarmupInVolume))} · ${w.setCount()} séries")
+                Text("${fmtDurationShort(w.durationMillis())} · ${settings.fmtVolume(w.volume(settings.countWarmupInVolume))} · ${plural(w.setCount(), "série", "séries")}")
                 if (pending > 0) {
                     Spacer(Modifier.height(8.dp))
                     Text("$pending ${if (pending == 1) "série não concluída será descartada" else "séries não concluídas serão descartadas"}.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -647,6 +654,7 @@ fun PlateCalculatorDialog(settings: Settings, initialKg: Double, onDismiss: () -
 @Composable
 fun PlateVisual(plates: List<Double>) {
     val maxP = plates.maxOrNull() ?: 25.0
+    val thick = (170 / plates.size.coerceAtLeast(1)).coerceIn(5, 12).dp
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(90.dp)) {
         Box(Modifier.width(40.dp).height(10.dp).background(MaterialTheme.colorScheme.outline))
         Box(Modifier.width(8.dp).height(26.dp).background(MaterialTheme.colorScheme.outline))
@@ -660,7 +668,7 @@ fun PlateVisual(plates: List<Double>) {
                 p >= 5 -> Color(0xFFE5E5E5)
                 else -> Color(0xFF9CA3AF)
             }
-            Box(Modifier.padding(horizontal = 1.dp).width(12.dp).height(h).clip(RoundedCornerShape(3.dp)).background(c))
+            Box(Modifier.padding(horizontal = 1.dp).width(thick).height(h).clip(RoundedCornerShape(3.dp)).background(c))
         }
         Box(Modifier.weight(1f).height(10.dp).background(MaterialTheme.colorScheme.outline))
     }

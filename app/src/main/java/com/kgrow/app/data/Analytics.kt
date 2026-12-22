@@ -85,12 +85,25 @@ fun exerciseStats(exerciseId: String, workouts: List<Workout>, formula: OneRmFor
     )
 }
 
+/** Treino leve de propósito: não serve de base para medir força nem para sugerir carga. */
+val Workout.isDeload get() = name.contains("deload", ignoreCase = true)
+
 /** Series da ultima sessao com o exercicio, para mostrar como "anterior". */
 fun previousSets(exerciseId: String, workouts: List<Workout>): List<WorkoutSet> =
     workouts.asSequence()
         .sortedByDescending { it.startedAt }
         .mapNotNull { w -> w.exercises.firstOrNull { it.exerciseId == exerciseId && it.sets.any { s -> s.done } } }
         .firstOrNull()?.sets?.filter { it.done } ?: emptyList()
+
+/**
+ * A série da última vez que corresponde à série [index] de hoje: aquecimento compara com aquecimento
+ * e série de trabalho com série de trabalho, mesmo que a quantidade de aquecimentos tenha mudado.
+ */
+fun matchingPrevious(sets: List<WorkoutSet>, index: Int, previous: List<WorkoutSet>): WorkoutSet? {
+    val warmup = sets.getOrNull(index)?.type == SetType.WARMUP
+    val position = sets.take(index).count { (it.type == SetType.WARMUP) == warmup }
+    return previous.filter { (it.type == SetType.WARMUP) == warmup }.getOrNull(position)
+}
 
 /** Melhor 1RM estimado historico antes de um treino especifico. */
 fun bestOneRmBefore(exerciseId: String, workouts: List<Workout>, before: Long, formula: OneRmFormula): Double =
@@ -136,7 +149,8 @@ fun Settings.toDisplay(kg: Double): Double = if (unit == WeightUnit.LB) kg * LB_
 fun Settings.fromDisplay(v: Double): Double = if (unit == WeightUnit.LB) v / LB_PER_KG else v
 
 fun fmtNum(v: Double, maxDecimals: Int = 2): String {
-    val rounded = (v * 100).roundToInt() / 100.0
+    if (v.isNaN() || v.isInfinite()) return "0"
+    val rounded = (v * 100).roundToLong() / 100.0
     return if (rounded % 1.0 == 0.0) rounded.toLong().toString()
     else if (maxDecimals <= 0) v.roundToLong().toString()
     else String.format(ptBR, "%.${maxDecimals}f", rounded).trimEnd('0').trimEnd(',')
@@ -144,16 +158,19 @@ fun fmtNum(v: Double, maxDecimals: Int = 2): String {
 
 fun Settings.fmtWeight(kg: Double, withUnit: Boolean = true): String {
     val v = toDisplay(kg)
-    val s = if (unit == WeightUnit.LB) fmtNum((v * 10).roundToInt() / 10.0) else fmtNum(v)
+    val s = fmtNum(v, if (unit == WeightUnit.LB) 1 else 2)
     return if (withUnit) "$s ${unit.label}" else s
 }
+
+/** Peso estimado (como o 1RM), com uma casa: mais que isso é precisão que a conta não tem. */
+fun Settings.fmtEstimate(kg: Double): String = "${fmtNum(toDisplay(kg), 1)} ${unit.label}"
 
 fun Settings.fmtVolume(kg: Double): String {
     val v = toDisplay(kg)
     return when {
         v >= 1_000_000 -> String.format(ptBR, "%.1fM %s", v / 1_000_000, unit.label)
         v >= 10_000 -> String.format(ptBR, "%.1fk %s", v / 1000, unit.label)
-        else -> "${v.roundToInt()} ${unit.label}"
+        else -> "${v.roundToLong()} ${unit.label}"
     }
 }
 
@@ -167,7 +184,7 @@ fun fmtDuration(ms: Long): String {
 
 fun fmtDurationShort(ms: Long): String {
     val min = ms / 60000
-    return if (min >= 60) "${min / 60}h ${min % 60}min" else "${min}min"
+    return if (min >= 60) "${min / 60}h${(min % 60).toString().padStart(2, '0')}" else "$min min"
 }
 
 fun fmtSeconds(sec: Int): String = "%d:%02d".format(sec / 60, sec % 60)
@@ -193,11 +210,14 @@ fun Settings.describeSet(s: WorkoutSet, type: ExerciseType): String = when (type
 }
 
 /** Calcula as anilhas por lado para atingir um peso total. */
+/** Uma barra não comporta mais que isso; sem o limite, um número digitado errado travaria a tela. */
+private const val MAX_PLATES_PER_SIDE = 20
+
 fun platesPerSide(totalKg: Double, bar: Double, plates: List<Double>): Pair<List<Double>, Double> {
     var remaining = (totalKg - bar) / 2.0
     val result = mutableListOf<Double>()
-    for (p in plates.sortedDescending()) {
-        while (remaining + 1e-6 >= p) {
+    for (p in plates.filter { it > 0 }.sortedDescending()) {
+        while (remaining + 1e-6 >= p && result.size < MAX_PLATES_PER_SIDE) {
             result += p
             remaining -= p
         }

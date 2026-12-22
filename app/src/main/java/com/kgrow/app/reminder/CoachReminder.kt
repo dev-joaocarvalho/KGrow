@@ -92,7 +92,7 @@ object CoachReminder {
         if (!s.coachReminders || !s.onboarded || d.active != null || !canNotify(context)) return
         if (d.workouts.any { it.startedAt.toLocalDate() == LocalDate.now() }) return
         val all = ExerciseLibrary.all + d.customExercises
-        val week = WeekPlanner.plan(d.workouts, all, s, d.body)
+        val week = WeekPlanner.plan(d.workouts, all, s, d.body, checkIn = d.checkInToday())
         val today = week.firstOrNull() ?: return
         val plan = DailyPlanner.plans(d.workouts, all, s, body = d.body, checkIn = d.checkInToday()).firstOrNull()
         val (title, text) = if (today.rest || plan == null || plan.restRecommended) {

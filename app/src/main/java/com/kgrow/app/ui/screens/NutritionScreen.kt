@@ -1,5 +1,7 @@
 package com.kgrow.app.ui.screens
 
+import com.kgrow.app.ui.open
+import com.kgrow.app.ui.back
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,10 +49,10 @@ fun NutritionScreen(vm: AppViewModel, nav: NavHostController) {
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { AppTopBar("Nutrição", onBack = { nav.popBackStack() }) },
+        topBar = { AppTopBar("Nutrição", onBack = { nav.back() }) },
     ) { pad ->
-        LazyColumn(
-            Modifier.padding(pad).fillMaxSize(),
+        FadingList(
+            Modifier.fillMaxSize(), pad = pad,
             contentPadding = PaddingValues(start = sp.screen, end = sp.screen, top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(sp.gap),
         ) {
@@ -65,7 +67,7 @@ fun NutritionScreen(vm: AppViewModel, nav: NavHostController) {
                 }
             }
             item {
-                DietCalcLink { nav.navigate(Routes.DIET_CALC) }
+                DietCalcLink { nav.open(Routes.DIET_CALC) }
             }
 
             item { SectionTitle("Hoje") }
@@ -234,9 +236,9 @@ internal fun MacroTile(label: String, grams: Int, color: Color, sub: String, mod
     Column(
         modifier.clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.Bold)
+        FitText(label, style = MaterialTheme.typography.labelSmall, color = color.legible(), fontWeight = FontWeight.Bold)
         AnimatedText("$grams g", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold))
-        Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FitText(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -287,7 +289,7 @@ fun NutritionCard(t: MacroTargets?, goal: BodyGoal, missing: List<String>, onOpe
                 Text("${t.kcal} kcal", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
                 if (t.adjustment != 0) Text(
                     "Coach: ${if (t.adjustment > 0) "+" else ""}${t.adjustment} kcal pela sua evolução",
-                    style = MaterialTheme.typography.labelSmall, color = VShapeColor,
+                    style = MaterialTheme.typography.labelSmall, color = VShapeColor.legible(),
                 )
             }
         }
@@ -376,7 +378,7 @@ private fun FoodTodayCard(
             }
             if (sum.kcal > t.kcal * 1.1) Text(
                 "Passou ${sum.kcal - t.kcal} kcal da meta hoje. Sem drama: amanhã o coach olha a média da semana.",
-                style = MaterialTheme.typography.bodySmall, color = AlmostYellow, modifier = Modifier.padding(top = 6.dp),
+                style = MaterialTheme.typography.bodySmall, color = AlmostYellow.legible(), modifier = Modifier.padding(top = 6.dp),
             )
         } else {
             Text("${sum.kcal} kcal · ${fmtNum(sum.protein, 0)} g de proteína hoje", style = MaterialTheme.typography.titleSmall)

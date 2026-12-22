@@ -1,5 +1,7 @@
 package com.kgrow.app.ui.screens
 
+import com.kgrow.app.ui.open
+import com.kgrow.app.ui.back
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -63,14 +65,15 @@ fun HypertrophyScreen(vm: AppViewModel, nav: NavHostController) {
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { AppTopBar("Hipertrofia natural", onBack = { nav.popBackStack() }) },
+        topBar = { AppTopBar("Hipertrofia natural", onBack = { nav.back() }) },
     ) { pad ->
-        LazyColumn(
-            Modifier.padding(pad).fillMaxSize(),
+        FadingList(
+            Modifier.fillMaxSize(), pad = pad,
             contentPadding = PaddingValues(start = sp.screen, end = sp.screen, top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(sp.gap),
         ) {
-            item(key = "report") { WeeklyReportCard(report) }
+            // Quem ainda não treinou não tem semana para avaliar
+            if (data.workouts.isNotEmpty()) item(key = "report") { WeeklyReportCard(report) }
             item(key = "cycle") { CycleCard(cycle) }
             item(key = "plan") { PlanRulesCard(rules, "SEU PLANO", "Regras para crescer com ${settings.weeklyGoal} treinos de ${settings.sessionMinutes} min em ${settings.goal.label.lowercase()}.") }
             item(key = "hero") { HeroCard() }
@@ -80,7 +83,7 @@ fun HypertrophyScreen(vm: AppViewModel, nav: NavHostController) {
             item(key = "chips") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(rankMuscles) { m ->
-                        FilterChip(
+                        AppChip(
                             muscle == m, { muscle = m },
                             label = { Text(m.label) },
                             leadingIcon = if (m in Hypertrophy.vPriority) ({ Box(Modifier.size(8.dp).clip(CircleShape).background(VShapeColor)) }) else null,
@@ -96,7 +99,7 @@ fun HypertrophyScreen(vm: AppViewModel, nav: NavHostController) {
                 )
             }
             itemsIndexed(shown, key = { _, it -> "${muscle}_${it.first.id}" }) { i, (ex, r) ->
-                RankRow(i + 1, ex, r, used = ex.id in usage) { nav.navigate(Routes.exercise(ex.id)) }
+                RankRow(i + 1, ex, r, used = ex.id in usage) { nav.open(Routes.exercise(ex.id)) }
             }
             if (ranking.size > 10) item(key = "more_$muscle") {
                 TextButton(onClick = { showAll = !showAll }, modifier = Modifier.fillMaxWidth()) {
@@ -247,7 +250,7 @@ private fun TrendsCard(a: Adaptation) {
                         if (t.muscle in Hypertrophy.vPriority) { Spacer(Modifier.width(6.dp)); VBadge(text = "V") }
                         if (a.priorityBoost.containsKey(t.muscle)) {
                             Spacer(Modifier.width(6.dp))
-                            Text("prioridade", style = MaterialTheme.typography.labelSmall, color = VShapeColor)
+                            Text("prioridade", style = MaterialTheme.typography.labelSmall, color = VShapeColor.legible())
                         }
                     }
                     Text(
@@ -266,7 +269,7 @@ private fun TrendsCard(a: Adaptation) {
                     else -> "mantém"
                 }
                 Text(adj, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
-                    color = when { a.deload || t.setDelta < 0 -> AlmostYellow; t.setDelta > 0 -> ReadyGreen; else -> MaterialTheme.colorScheme.onSurfaceVariant })
+                    color = when { a.deload || t.setDelta < 0 -> AlmostYellow.legible(); t.setDelta > 0 -> ReadyGreen.legible(); else -> MaterialTheme.colorScheme.onSurfaceVariant })
             }
         }
     }

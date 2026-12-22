@@ -134,13 +134,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addFolder(name: String) = repo.updateData { a ->
-        if (name.isBlank() || name in a.folders) a else a.copy(folders = a.folders + name.trim())
+        val folder = name.trim()
+        if (folder.isEmpty() || folder in a.folders) a else a.copy(folders = a.folders + folder)
     }
 
     fun renameFolder(old: String, new: String) = repo.updateData { a ->
-        a.copy(
-            folders = a.folders.map { if (it == old) new.trim() else it }.distinct(),
-            routines = a.routines.map { if (it.folder == old) it.copy(folder = new.trim()) else it },
+        val folder = new.trim()
+        if (folder.isEmpty()) a else a.copy(
+            folders = a.folders.map { if (it == old) folder else it }.distinct(),
+            routines = a.routines.map { if (it.folder == old) it.copy(folder = folder) else it },
         )
     }
 
@@ -208,7 +210,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun repeatWorkout(w: Workout) {
         if (d.active != null) return
         val copy = w.copy(
-            id = newId(), startedAt = System.currentTimeMillis(), endedAt = null, rating = 0, notes = "",
+            id = newId(), startedAt = System.currentTimeMillis(), endedAt = null, rating = 0, notes = "", plannedSets = 0,
             exercises = w.exercises.map { ex -> ex.copy(id = newId(), sets = ex.sets.map { it.copy(id = newId(), done = false) }) },
         )
         repo.updateData { it.copy(active = copy) }
@@ -252,7 +254,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeExercise(exId: String) = updateActive { w -> w.copy(exercises = w.exercises.filterNot { it.id == exId }) }
 
-    fun replaceExercise(exId: String, newExerciseId: String) = updateExercise(exId) { it.copy(exerciseId = newExerciseId) }
 
     /** Alternativas para um exercício do treino, já filtradas pelo que a academia tem. */
     fun substitutesFor(exerciseId: String): List<Substitute> {
@@ -344,13 +345,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val set = ex.sets.firstOrNull { it.id == setId } ?: return
         val info = exercise(ex.exerciseId)
         val nowDone = !set.done
-        val prev = previousSets(ex.exerciseId, d.workouts)
-        val idx = ex.sets.indexOf(set)
+        val p = matchingPrevious(ex.sets, ex.sets.indexOf(set), previousSets(ex.exerciseId, d.workouts))
         updateSet(exId, setId) {
-            val p = prev.getOrNull(idx)
-            // Ao concluir uma serie vazia, usa o valor anterior como referencia
-            if (nowDone && it.weight == null && it.reps == null && it.durationSec == null && p != null)
-                it.copy(done = true, weight = p.weight, reps = p.reps, durationSec = p.durationSec, distanceKm = p.distanceKm)
+            // Ao concluir com campos vazios, vale o valor da última vez, que é o que a tela mostra em cinza
+            if (nowDone && p != null) it.copy(
+                done = true, weight = it.weight ?: p.weight, reps = it.reps ?: p.reps,
+                durationSec = it.durationSec ?: p.durationSec, distanceKm = it.distanceKm ?: p.distanceKm,
+            )
             else it.copy(done = nowDone)
         }
         if (!nowDone) return
@@ -358,12 +359,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         // Detecta PR
         if (s.showPrNotifications && set.type != SetType.WARMUP && info != null) {
-            val done = d.active?.exercises?.firstOrNull { it.id == exId }?.sets?.firstOrNull { it.id == setId }
+            val now = d.active?.exercises.orEmpty().filter { it.exerciseId == ex.exerciseId }.flatMap { it.sets }
+            val done = now.firstOrNull { it.id == setId }
             if (done != null && (done.weight ?: 0.0) > 0 && (done.reps ?: 0) > 0) {
-                val best = bestOneRmBefore(ex.exerciseId, d.workouts, Long.MAX_VALUE, s.oneRmFormula)
+                // O recorde só conta uma vez: as séries já feitas hoje também entram na comparação
+                val today = now.filter { it.done && it.id != setId && it.type != SetType.WARMUP }
+                    .maxOfOrNull { oneRepMax(it.weight ?: 0.0, it.reps ?: 0, s.oneRmFormula) } ?: 0.0
+                val past = bestOneRmBefore(ex.exerciseId, d.workouts, Long.MAX_VALUE, s.oneRmFormula)
+                val best = if (past > 0) maxOf(past, today) else 0.0
                 val cur = oneRepMax(done.weight ?: 0.0, done.reps ?: 0, s.oneRmFormula)
                 if (best > 0 && cur > best + 0.01) {
-                    _messages.tryEmit("Novo recorde em ${info.name}! 1RM est. ${s.fmtWeight(cur)}")
+                    _messages.tryEmit("Novo recorde em ${info.name}! 1RM est. ${s.fmtEstimate(cur)}")
                     _celebrations.tryEmit(Celebration.SMALL)
                 }
             }
@@ -390,7 +396,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (idx < 0) continue
             val set = ex.sets[idx]
             val name = exercise(ex.exerciseId)?.name ?: continue
-            val prev = previousSets(ex.exerciseId, d.workouts).getOrNull(idx)
+            val prev = matchingPrevious(ex.sets, idx, previousSets(ex.exerciseId, d.workouts))
+            val warmup = set.type == SetType.WARMUP
+            val work = ex.sets.filter { it.type != SetType.WARMUP }
+            val label = if (warmup) "aquecimento" else "série ${work.indexOf(set) + 1} de ${work.size}"
             val kg = set.weight ?: prev?.weight
             val reps = set.reps ?: prev?.reps
             val target = when {
@@ -398,7 +407,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 reps != null -> " · $reps reps"
                 else -> ""
             }
-            return "Próxima: $name · série ${idx + 1} de ${ex.sets.size}$target"
+            return "Próxima: $name · $label$target"
         }
         return "Última série feita · finalize o treino"
     }
@@ -418,6 +427,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         skipRest()
         val cleaned = w.copy(
             endedAt = System.currentTimeMillis(),
+            plannedSets = w.exercises.sumOf { ex -> ex.sets.count { it.type != SetType.WARMUP } },
             exercises = w.exercises.map { ex -> ex.copy(sets = ex.sets.filter { it.done }) }.filter { it.sets.isNotEmpty() },
         )
         if (cleaned.exercises.isEmpty()) {
@@ -429,9 +439,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (updateRoutine && w.routineId != null) {
                 routines = routines.map { r ->
                     if (r.id != w.routineId) r else r.copy(exercises = w.exercises.map { ex ->
+                        val old = r.exercises.firstOrNull { it.exerciseId == ex.exerciseId }
                         RoutineExercise(
                             exerciseId = ex.exerciseId,
-                            sets = ex.sets.map { PlannedSet(type = it.type) },
+                            // Carga e repetições fixadas na rotina continuam valendo
+                            sets = ex.sets.mapIndexed { i, set -> old?.sets?.getOrNull(i)?.copy(type = set.type) ?: PlannedSet(type = set.type) },
                             restSeconds = ex.restSeconds,
                             notes = ex.notes,
                             supersetGroup = ex.supersetGroup,

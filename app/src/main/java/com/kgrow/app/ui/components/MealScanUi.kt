@@ -1,6 +1,5 @@
 package com.kgrow.app.ui.components
 
-import android.content.ActivityNotFoundException
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -63,23 +62,26 @@ fun rememberMealPhoto(vm: AppViewModel, onNeedKey: () -> Unit): MealPhoto {
     return MealPhoto(
         camera = {
             if (key == null) onNeedKey() else {
-                // Só a última foto fica guardada, no cache do app
-                val dir = File(ctx.cacheDir, "meals").apply { mkdirs() }
-                dir.listFiles()?.forEach { it.delete() }
-                val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", File(dir, "meal-${System.currentTimeMillis()}.jpg"))
-                pending = uri.toString()
-                try {
+                runCatching {
+                    val uri = newMealPhoto(ctx)
+                    pending = uri.toString()
                     take.launch(uri)
-                } catch (e: ActivityNotFoundException) {
-                    vm.toast("Nenhum app de câmera encontrado. Use a galeria.")
-                }
+                }.onFailure { vm.toast("Não foi possível abrir a câmera. Use a galeria.") }
             }
         },
         gallery = {
             if (key == null) onNeedKey()
-            else pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            else runCatching { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                .onFailure { vm.toast("Não foi possível abrir a galeria.") }
         },
     )
+}
+
+/** Arquivo onde a câmera grava a foto. Só a última fica guardada, no cache do app. */
+internal fun newMealPhoto(ctx: android.content.Context): Uri {
+    val dir = File(ctx.cacheDir, "meals").apply { mkdirs() }
+    dir.listFiles()?.forEach { it.delete() }
+    return FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", File(dir, "meal-${System.currentTimeMillis()}.jpg"))
 }
 
 /** Dois botões lado a lado: tirar foto e escolher da galeria. */
@@ -92,7 +94,7 @@ fun MealPhotoButtons(photo: MealPhoto, modifier: Modifier = Modifier) {
         ) {
             Icon(Icons.Outlined.PhotoCamera, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Fotografar refeição", fontWeight = FontWeight.Bold, maxLines = 1)
+            FitText("Fotografar refeição", fontWeight = FontWeight.Bold)
         }
         FilledTonalButton(
             onClick = photo.gallery, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(14.dp),
@@ -100,7 +102,7 @@ fun MealPhotoButtons(photo: MealPhoto, modifier: Modifier = Modifier) {
         ) {
             Icon(Icons.Outlined.PhotoLibrary, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Galeria", maxLines = 1)
+            FitText("Galeria")
         }
     }
 }
@@ -150,7 +152,7 @@ fun MealScanContent(
     onDismiss: () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+        Modifier.fillMaxWidth().fadingScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
     ) {
         when (state) {
             is MealScan.Loading -> MealLoading(state.photo)
@@ -324,7 +326,7 @@ private fun ConfidenceChip(confidence: String) {
         else -> "Confiança média" to AlmostYellow
     }
     Text(
-        label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = color,
+        label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = color.legible(),
         modifier = Modifier.clip(CircleShape).background(color.copy(alpha = 0.14f)).padding(horizontal = 9.dp, vertical = 4.dp),
     )
 }
@@ -372,7 +374,7 @@ fun ApiKeyDialog(current: String?, onSave: (String?) -> Unit, onDismiss: () -> U
         icon = { Icon(Icons.Outlined.PhotoCamera, null) },
         title = { Text("Análise por foto, grátis") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fadingScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     "O app usa o Gemini, do Google, para reconhecer a comida e estimar porções, calorias e macros. É grátis: só precisa de uma chave sua, que sai em um minuto e não pede cartão.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -410,7 +412,7 @@ fun ApiKeyDialog(current: String?, onSave: (String?) -> Unit, onDismiss: () -> U
         },
         dismissButton = {
             Row {
-                if (current != null) TextButton(onClick = { onSave(null); onDismiss() }) { Text("Remover", color = TiredRed) }
+                if (current != null) TextButton(onClick = { onSave(null); onDismiss() }) { Text("Remover", color = TiredRed.legible()) }
                 TextButton(onClick = onDismiss) { Text("Cancelar") }
             }
         },

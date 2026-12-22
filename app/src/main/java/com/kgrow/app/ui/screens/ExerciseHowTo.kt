@@ -24,17 +24,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kgrow.app.data.*
+import com.kgrow.app.ui.art.BodyMap
 import com.kgrow.app.ui.components.*
+
+/** Músculos que o mapa do corpo sabe mostrar. */
+private val mapped = MuscleGroup.entries.toSet() - setOf(MuscleGroup.FULL_BODY, MuscleGroup.CARDIO, MuscleGroup.MOBILITY, MuscleGroup.OTHER)
 
 /** Conteúdo da aba Execução: animação, ficha técnica, músculos, passo a passo, respiração, dicas, erros e alternativas. */
 fun LazyListScope.exerciseHowTo(
     ex: Exercise,
     guide: Guide?,
     alternatives: List<Exercise>,
+    coach: (@Composable () -> Unit)? = null,
     onOpen: (String) -> Unit,
 ) {
     val info = ExerciseMeta.get(ex.id)
-    if (ExerciseGuide.hasImages(ex.id)) item(key = "anim") { ExerciseAnimation(ex.id) }
+    if (!ex.custom) item(key = "anim") { ExerciseAnimation(ex) }
 
     item(key = "chips") {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -49,9 +54,22 @@ fun LazyListScope.exerciseHowTo(
         }
     }
 
+    if (coach != null) item(key = "coach") { coach() }
+
     item(key = "muscles") {
         AppCard {
             Text("Músculos trabalhados", style = MaterialTheme.typography.titleMedium)
+            if (ex.muscle in mapped) {
+                Spacer(Modifier.height(14.dp))
+                val main = muscleColor(ex.muscle)
+                BodyMap(Modifier.fillMaxWidth().height(190.dp)) { m ->
+                    when (m) {
+                        ex.muscle -> main
+                        in ex.secondary -> main.copy(alpha = 0.42f)
+                        else -> null
+                    }
+                }
+            }
             Spacer(Modifier.height(12.dp))
             MuscleBar(ex.muscle, 1f, "Principal")
             ex.secondary.forEachIndexed { i, m -> MuscleBar(m, 0.55f - i * 0.08f, "Secundário", delay = 120 * (i + 1)) }
@@ -93,8 +111,7 @@ fun LazyListScope.exerciseHowTo(
                             .clickable { onOpen(alt.id) }
                             .padding(8.dp),
                     ) {
-                        if (ExerciseGuide.hasImages(alt.id)) ExerciseThumb(alt.id, 100.dp)
-                        else Box(Modifier.size(100.dp), contentAlignment = Alignment.Center) { ExerciseAvatar(alt, 56.dp) }
+                        ExerciseThumb(alt, 100.dp)
                         Spacer(Modifier.height(6.dp))
                         Text(alt.name, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(alt.equipment.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -109,12 +126,13 @@ fun LazyListScope.exerciseHowTo(
 fun exerciseAlternatives(ex: Exercise, all: List<Exercise>, limit: Int = 10): List<Exercise> =
     all.asSequence()
         .filter { it.id != ex.id && it.muscle == ex.muscle }
-        .sortedWith(compareBy<Exercise>({ if (ExerciseGuide.hasImages(it.id)) 0 else 1 }, { if (it.equipment == ex.equipment) 1 else 0 }, { it.name }))
+        .sortedWith(compareBy<Exercise>({ if (it.custom) 1 else 0 }, { if (it.equipment == ex.equipment) 1 else 0 }, { it.name }))
         .take(limit)
         .toList()
 
 @Composable
-private fun InfoChip(icon: ImageVector, text: String, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+private fun InfoChip(icon: ImageVector, text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    val tint = color.legible()
     Row(
         Modifier
             .clip(CircleShape)
@@ -124,7 +142,7 @@ private fun InfoChip(icon: ImageVector, text: String, tint: Color = MaterialThem
     ) {
         Icon(icon, null, Modifier.size(15.dp), tint = tint)
         Spacer(Modifier.width(6.dp))
-        Text(text, style = MaterialTheme.typography.labelLarge, color = if (tint == MaterialTheme.colorScheme.onSurfaceVariant) MaterialTheme.colorScheme.onSurface else tint)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = if (color == MaterialTheme.colorScheme.onSurfaceVariant) MaterialTheme.colorScheme.onSurface else tint)
     }
 }
 
@@ -170,7 +188,8 @@ private fun StepRow(index: Int, text: String, last: Boolean) {
 }
 
 @Composable
-private fun AdviceCard(icon: ImageVector, title: String, lines: List<String>, tint: Color, bullets: Boolean = true) {
+private fun AdviceCard(icon: ImageVector, title: String, lines: List<String>, color: Color, bullets: Boolean = true) {
+    val tint = color.legible()
     Column(
         Modifier
             .fillMaxWidth()

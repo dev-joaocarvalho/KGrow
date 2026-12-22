@@ -49,7 +49,7 @@ fun WeekPlanCard(days: List<PlannedDay>, onOpenToday: (() -> Unit)? = null) {
             Column(Modifier.weight(1f)) {
                 Text("Sua semana com o coach", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "$trainDays treinos e ${days.size - trainDays} descansos nos próximos ${days.size} dias",
+                    plural(trainDays, "treino", "treinos") + " e " + plural(days.size - trainDays, "descanso", "descansos") + " nos próximos ${days.size} dias",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -58,7 +58,7 @@ fun WeekPlanCard(days: List<PlannedDay>, onOpenToday: (() -> Unit)? = null) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             days.forEachIndexed { i, d ->
                 val sel = i == selected
-                val c = if (d.rest) AlmostYellow else primary
+                val c = if (d.rest) AlmostYellow.legible() else primary
                 val bg by androidx.compose.animation.animateColorAsState(if (sel) c.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f), label = "dia")
                 val lift by androidx.compose.animation.core.animateFloatAsState(if (sel) 1.06f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 500f), label = "lift")
                 Column(
@@ -70,14 +70,14 @@ fun WeekPlanCard(days: List<PlannedDay>, onOpenToday: (() -> Unit)? = null) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        if (i == 0) "Hoje" else d.label.take(3),
+                        if (i == 0) "Hoje" else d.date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.forLanguageTag("pt-BR")).take(3).replaceFirstChar { it.uppercase() },
                         style = MaterialTheme.typography.labelSmall, maxLines = 1,
                         color = if (sel) c else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold,
                     )
                     Spacer(Modifier.height(4.dp))
                     Icon(
                         if (d.rest) Icons.Outlined.Bedtime else Icons.Outlined.FitnessCenter, null,
-                        Modifier.size(18.dp), tint = if (d.rest) AlmostYellow.copy(alpha = if (sel) 1f else 0.7f) else c,
+                        Modifier.size(18.dp), tint = if (d.rest) c.copy(alpha = if (sel) 1f else 0.7f) else c,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text("${d.date.dayOfMonth}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -90,12 +90,12 @@ fun WeekPlanCard(days: List<PlannedDay>, onOpenToday: (() -> Unit)? = null) {
         Text(
             "${day.label} · ${day.plan?.title ?: "Descanso"}",
             style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
-            color = if (day.rest) AlmostYellow else MaterialTheme.colorScheme.onSurface,
+            color = if (day.rest) AlmostYellow.legible() else MaterialTheme.colorScheme.onSurface,
         )
         Text(day.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         day.plan?.let { p ->
             Text(
-                "${p.exercises.size} exercícios · ${DailyPlanner.minutesLabel(p.minutes)}",
+                plural(p.exercises.size, "exercício", "exercícios") + " · ${DailyPlanner.minutesLabel(p.minutes)}",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
             )
@@ -167,7 +167,7 @@ fun SmartSwapDialog(
         icon = { Icon(Icons.Outlined.SwapHoriz, null) },
         title = { Text("Trocar $exerciseName", maxLines = 2) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column(Modifier.fadingScroll(rememberScrollState())) {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     SegmentedButton(!noEquipment, { noEquipment = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Ocupado agora") }
                     SegmentedButton(noEquipment, { noEquipment = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Não tenho") }
@@ -188,7 +188,7 @@ fun SmartSwapDialog(
                             .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ExerciseThumb(s.exercise.id, 44.dp)
+                        ExerciseThumb(s.exercise, 44.dp)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {

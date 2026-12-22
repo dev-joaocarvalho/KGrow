@@ -87,11 +87,18 @@ object Nutrition {
             adjustment = adjustment.coerceIn(-300, 300)
             if (kotlin.math.abs(diff) < 0.1) adjustment = 0
             kcal += adjustment
-            when {
-                adjustment > 0 -> notes += "Seu peso está ${if (trend < 0) "caindo" else "subindo"} ${fmtKg(kotlin.math.abs(trend))}/semana, abaixo do ideal para ${goal.label.lowercase()}. +$adjustment kcal por dia."
-                adjustment < 0 -> notes += "Seu peso está ${if (trend < 0) "caindo" else "subindo"} ${fmtKg(kotlin.math.abs(trend))}/semana, acima do ideal para ${goal.label.lowercase()}. ${adjustment} kcal por dia."
-                else -> notes += "Ritmo de peso no ponto certo para ${goal.label.lowercase()}. Mantenha as metas."
+            fun pace(kg: Double) = when {
+                kotlin.math.abs(kg) < 0.05 -> "ficar estável"
+                kg > 0 -> "subir ${fmtKg(kg)} por semana"
+                else -> "cair ${fmtKg(-kg)} por semana"
             }
+            val current = when {
+                kotlin.math.abs(trend) < 0.05 -> "Seu peso está estável"
+                trend > 0 -> "Seu peso está subindo ${fmtKg(trend)} por semana"
+                else -> "Seu peso está caindo ${fmtKg(-trend)} por semana"
+            }
+            notes += if (adjustment == 0) "Ritmo de peso no ponto certo para ${goal.label.lowercase()}. Mantenha as metas."
+            else "$current; o ideal para ${goal.label.lowercase()} é ${pace(target)}. O coach já ajustou ${if (adjustment > 0) "+$adjustment" else "−${-adjustment}"} kcal por dia."
         } else {
             notes += "Registre seu peso 2 a 3 vezes por semana: depois de 2 semanas o coach ajusta as calorias pela sua evolução real."
         }

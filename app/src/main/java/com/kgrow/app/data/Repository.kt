@@ -60,8 +60,9 @@ class Repository private constructor(context: Context) {
     val settings: StateFlow<Settings> = _settings.asStateFlow()
 
     init {
-        _data.drop(1).debounce(250).onEach { write(dataFile, json.encodeToString(AppData.serializer(), it)) }.launchIn(scope)
-        _settings.drop(1).debounce(150).onEach { write(settingsFile, json.encodeToString(Settings.serializer(), it)) }.launchIn(scope)
+        // Uma gravação que falha (ex.: armazenamento cheio) não pode derrubar o app nem parar as próximas
+        _data.drop(1).debounce(250).onEach { runCatching { saveData() } }.launchIn(scope)
+        _settings.drop(1).debounce(150).onEach { runCatching { saveSettings() } }.launchIn(scope)
         // Widgets acompanham qualquer mudança de dados ou de tema.
         merge(_data.drop(1).map { }, _settings.drop(1).map { })
             .debounce(1200)
@@ -77,11 +78,19 @@ class Repository private constructor(context: Context) {
     private fun <T> load(file: File, parse: (String) -> T): T? = try {
         if (file.exists()) parse(file.readText()) else null
     } catch (_: Exception) {
+        // Guarda o arquivo ilegível antes que a próxima gravação passe por cima dele
+        runCatching { file.copyTo(File(file.parentFile, file.name + ".broken"), overwrite = true) }
         val bak = File(file.parentFile, file.name + ".bak")
         try { if (bak.exists()) parse(bak.readText()) else null } catch (_: Exception) { null }
     }
 
+    /** Lê o valor atual já dentro da trava: uma gravação atrasada nunca sobrescreve uma mais nova. */
     @Synchronized
+    private fun saveData() = write(dataFile, json.encodeToString(AppData.serializer(), _data.value))
+
+    @Synchronized
+    private fun saveSettings() = write(settingsFile, json.encodeToString(Settings.serializer(), _settings.value))
+
     private fun write(file: File, content: String) {
         val tmp = File(file.parentFile, file.name + ".tmp")
         tmp.writeText(content)
@@ -93,17 +102,15 @@ class Repository private constructor(context: Context) {
     }
 
     fun flush() {
-        val d = _data.value
-        val s = _settings.value
         scope.launch {
-            runCatching { write(dataFile, json.encodeToString(AppData.serializer(), d)) }
-            runCatching { write(settingsFile, json.encodeToString(Settings.serializer(), s)) }
+            runCatching { saveData() }
+            runCatching { saveSettings() }
         }
     }
 
     /** Grava na hora; usado fora da tela, quando o processo pode morrer logo em seguida. */
     fun flushNow() {
-        runCatching { write(dataFile, json.encodeToString(AppData.serializer(), _data.value)) }
+        runCatching { saveData() }
     }
 
     fun updateData(block: (AppData) -> AppData) = _data.update(block)

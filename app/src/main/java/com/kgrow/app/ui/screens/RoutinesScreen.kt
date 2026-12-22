@@ -1,5 +1,8 @@
 package com.kgrow.app.ui.screens
 
+import com.kgrow.app.ui.open
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.kgrow.app.ui.back
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -53,28 +56,28 @@ fun RoutinesScreen(vm: AppViewModel, nav: NavHostController) {
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = { nav.navigate(Routes.routine("new")) },
+                onClick = { nav.open(Routes.routine("new")) },
                 icon = { Icon(Icons.Default.Add, null) }, text = { Text("Nova rotina") },
                 containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.padding(bottom = LocalBottomInset.current),
             )
         },
     ) { pad ->
-        LazyColumn(
-            Modifier.padding(pad).fillMaxSize(),
+        FadingList(
+            Modifier.fillMaxSize(), pad = pad,
             contentPadding = PaddingValues(start = sp.screen, end = sp.screen, bottom = 88.dp + LocalBottomInset.current),
             verticalArrangement = Arrangement.spacedBy(sp.gap),
         ) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(sp.gap)) {
                     QuickAction(Icons.Default.Add, "Treino vazio", Modifier.weight(1f)) {
-                        vm.startEmptyWorkout(); nav.navigate(Routes.WORKOUT)
+                        vm.startEmptyWorkout(); nav.open(Routes.WORKOUT)
                     }
-                    QuickAction(Icons.Outlined.History, "Histórico", Modifier.weight(1f)) { nav.navigate(Routes.HISTORY) }
+                    QuickAction(Icons.Outlined.History, "Histórico", Modifier.weight(1f)) { nav.open(Routes.HISTORY) }
                 }
             }
             item {
-                AppCard(onClick = { nav.navigate(Routes.PROGRAMS) }, color = MaterialTheme.colorScheme.primaryContainer) {
+                AppCard(onClick = { nav.open(Routes.PROGRAMS) }, color = MaterialTheme.colorScheme.primaryContainer) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconBadge(Icons.Outlined.AutoAwesome)
                         Spacer(Modifier.width(12.dp))
@@ -122,8 +125,8 @@ fun RoutinesScreen(vm: AppViewModel, nav: NavHostController) {
                     items(routines, key = { it.id }) { r ->
                         RoutineCard(
                             vm, r, data,
-                            onStart = { vm.startRoutine(r); nav.navigate(Routes.WORKOUT) },
-                            onEdit = { nav.navigate(Routes.routine(r.id)) },
+                            onStart = { vm.startRoutine(r); nav.open(Routes.WORKOUT) },
+                            onEdit = { nav.open(Routes.routine(r.id)) },
                             onDuplicate = { vm.duplicateRoutine(r.id) },
                             onDelete = { deleteRoutine = r },
                             onMove = { vm.moveRoutine(r.id, it) },
@@ -156,7 +159,7 @@ private fun QuickAction(icon: androidx.compose.ui.graphics.vector.ImageVector, l
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconBadge(icon, size = 34.dp)
             Spacer(Modifier.width(10.dp))
-            Text(label, style = MaterialTheme.typography.titleSmall)
+            FitText(label, style = MaterialTheme.typography.titleSmall)
         }
     }
 }
@@ -196,7 +199,7 @@ private fun RoutineCard(
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "${r.exercises.size} exercícios · ${r.exercises.sumOf { it.sets.size }} séries" +
+                plural(r.exercises.size, "exercício", "exercícios") + " · " + plural(r.exercises.sumOf { it.sets.size }, "série", "séries") +
                     (r.lastUsedAt?.let { " · ${fmtShort(it)}" } ?: ""),
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
@@ -208,13 +211,19 @@ private fun RoutineCard(
     }
 }
 
+private val RoutineSaver = androidx.compose.runtime.saveable.Saver<Routine, String>(
+    save = { kotlinx.serialization.json.Json.encodeToString(Routine.serializer(), it) },
+    restore = { kotlinx.serialization.json.Json.decodeFromString(Routine.serializer(), it) },
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RoutineEditorScreen(vm: AppViewModel, nav: NavHostController, id: String) {
     val data by vm.data.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val original = remember(id) { data.routines.firstOrNull { it.id == id } }
-    var routine by remember(id) { mutableStateOf(original ?: Routine(name = "", colorIndex = data.routines.size % TagColors.size)) }
+    // Guardada como texto: girar a tela ou trocar de app no meio da edição não perde o que foi feito
+    var routine by rememberSaveable(id, key = "rotina-$id", stateSaver = RoutineSaver) { mutableStateOf(original ?: Routine(name = "", colorIndex = data.routines.size % TagColors.size)) }
     var showPicker by remember { mutableStateOf(false) }
     var replaceIdx by remember { mutableStateOf<Int?>(null) }
     var restIdx by remember { mutableStateOf<Int?>(null) }
@@ -235,13 +244,13 @@ fun RoutineEditorScreen(vm: AppViewModel, nav: NavHostController, id: String) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            AppTopBar(if (original == null) "Nova rotina" else "Editar rotina", onBack = { if (dirty) confirmLeave = true else nav.popBackStack() }) {
+            AppTopBar(if (original == null) "Nova rotina" else "Editar rotina", onBack = { if (dirty) confirmLeave = true else nav.back() }) {
                 Button(onClick = ::save, modifier = Modifier.padding(end = 8.dp)) { Text("Salvar") }
             }
         },
     ) { pad ->
-        LazyColumn(
-            Modifier.padding(pad).fillMaxSize().imePadding(),
+        FadingList(
+            Modifier.fillMaxSize().imePadding(), pad = pad,
             contentPadding = PaddingValues(horizontal = sp.screen, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(sp.gap),
         ) {
@@ -256,14 +265,14 @@ fun RoutineEditorScreen(vm: AppViewModel, nav: NavHostController, id: String) {
                 Text("Pasta", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(6.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item { FilterChip(routine.folder.isBlank(), { routine = routine.copy(folder = "") }, label = { Text("Nenhuma") }) }
-                    items(data.folders) { f -> FilterChip(routine.folder == f, { routine = routine.copy(folder = f) }, label = { Text(f) }) }
+                    item { AppChip(routine.folder.isBlank(), { routine = routine.copy(folder = "") }, label = { Text("Nenhuma") }) }
+                    items(data.folders) { f -> AppChip(routine.folder == f, { routine = routine.copy(folder = f) }, label = { Text(f) }) }
                 }
             }
             item {
                 Text("Cor", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     TagColors.forEachIndexed { i, c -> ColorDot(c, routine.colorIndex == i, 30.dp) { routine = routine.copy(colorIndex = i) } }
                 }
             }
@@ -341,7 +350,7 @@ fun RoutineEditorScreen(vm: AppViewModel, nav: NavHostController, id: String) {
                         Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             val warm = re.sets.count { it.type == SetType.WARMUP }
-                            FilterChip(
+                            AppChip(
                                 selected = warm > 0,
                                 onClick = {
                                     updateEx(i) {
@@ -384,7 +393,7 @@ fun RoutineEditorScreen(vm: AppViewModel, nav: NavHostController, id: String) {
             recentIds = data.workouts.sortedByDescending { it.startedAt }.flatMap { w -> w.exercises.map { it.exerciseId } }.distinct(),
             multiSelect = replaceIdx == null,
             onDismiss = { showPicker = false; replaceIdx = null },
-            onCreateCustom = { showPicker = false; replaceIdx = null; nav.navigate(Routes.exerciseEdit("new")) },
+            onCreateCustom = { showPicker = false; replaceIdx = null; nav.open(Routes.exerciseEdit("new")) },
             onPicked = { ids ->
                 val ri = replaceIdx
                 routine = if (ri != null) routine.copy(exercises = routine.exercises.mapIndexed { j, e -> if (j == ri) e.copy(exerciseId = ids.first()) else e })

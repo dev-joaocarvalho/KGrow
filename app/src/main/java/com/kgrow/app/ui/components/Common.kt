@@ -80,7 +80,7 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, icon: 
                 Icon(icon, null, Modifier.size(16.dp), tint = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(6.dp))
             }
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            FitText(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(6.dp))
         AnimatedText(
@@ -96,7 +96,7 @@ fun Pill(text: String, modifier: Modifier = Modifier, color: Color = MaterialThe
     Box(
         modifier.clip(CircleShape).background(color).padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
-        Text(text, style = MaterialTheme.typography.labelMedium, color = textColor, maxLines = 1)
+        Text(text, style = MaterialTheme.typography.labelMedium, color = if (color.alpha < 1f) textColor.legible() else textColor, maxLines = 1)
     }
 }
 

@@ -75,7 +75,7 @@
 - **Calculadora de dieta:** mostra a conta passo a passo (metabolismo basal, dia a dia, treinos, objetivo e macros), o ritmo de peso esperado e quanto comer por refeição. Simule outro peso, objetivo ou rotina e use o resultado como suas metas com um toque.
 - **Plano recomendado pela ciência:** no primeiro acesso o app já marca o objetivo ideal para o seu corpo (bulking limpo, cutting ou recomposição, pelo IMC e pelo nível), os dias por semana e o tempo de treino que mais fazem crescer, explicando o porquê com os estudos. No fim mostra o treino de cada dia da semana, exercício por exercício, e as regras para seguir: volume, esforço, repetições, progressão, descanso, ciclo, dieta, passos, sono e creatina.
 - **Treino feito para você:** sexo, idade, altura, peso, nível (iniciante a avançado), foco (shape em V, glúteos e pernas ou equilibrado) e tempo por treino mudam volume, recuperação, escolha de exercícios e duração.
-- **Recuperação de cada músculo:** no início, um anel por músculo mostra a porcentagem de recuperação e quanto falta para chegar a 100%, já ajustada pela sua idade, sexo e objetivo.
+- **Recuperação no mapa do corpo:** no início, um desenho do corpo de frente e de costas pinta cada músculo conforme a recuperação, com a porcentagem e quanto falta para chegar a 100%, já ajustada pela sua idade, sexo e objetivo.
 - **Ciclos de treino (mesociclos):** blocos de 4 a 6 semanas conforme o nível, com a reserva de repetições caindo e o volume subindo nos músculos prioritários, e deload planejado no fim. Pausas e semanas leves reiniciam o ciclo sozinhas.
 - **Relatório da semana:** nota dos últimos 7 dias com frequência, volume por músculo, recordes, ritmo de peso, proteína e sono, e o que ajustar na semana seguinte.
 - **Feito para natural:** ganho de músculo realista por mês, ritmo de peso ajustado ao nível, proteína por refeição (0,4 g/kg em cada) e guia de suplementos pela força da evidência, com acompanhamento diário da creatina.
@@ -110,7 +110,7 @@ Escolhe entre *Costas e bíceps*, *Peito, ombros e tríceps*, *Pernas e abdômen
 Mapa de calor de frequência, volume semanal, séries por músculo, 1RM estimado (Epley, Brzycki ou Lombardi), tabela de repetições, histórico em calendário e medidas corporais.
 
 ### 📚 Biblioteca
-**278 exercícios** em português com fotos da execução, passo a passo, nota de 1 a 5 para hipertrofia e selo de quais ajudam no shape em V. Dá para favoritar e criar exercícios próprios.
+**278 exercícios** em português, cada um com um **desenho minimalista do movimento** (início, fim e músculos trabalhados pintados), fotos da execução, passo a passo, nota de 1 a 5 para hipertrofia e selo de quais ajudam no shape em V. Dá para favoritar e criar exercícios próprios.
 
 ### 💧 Hidratação, widgets e integrações
 - Meta de água com lembretes inteligentes
@@ -118,7 +118,7 @@ Mapa de calor de frequência, volume semanal, séries por músculo, 1RM estimado
 - Envio dos treinos ao **Health Connect**, para o GymRats e outros apps fazerem o check-in sozinhos
 
 ### 🎨 Feito para usar na academia
-Tema **AMOLED** (preto puro), menu pílula de vidro fosco, cor de destaque personalizável (o ícone do app acompanha), Material You, animações fluidas e transições com direção e profundidade.
+Tema **AMOLED** (preto puro) ou claro, telas que somem aos poucos no fundo em vez de serem cortadas, menu pílula de vidro fosco, cor de destaque personalizável (o ícone do app acompanha), Material You, animações fluidas e transições com direção e profundidade.
 
 ### 🔒 Privacidade
 Sem conta e sem anúncios: tudo fica salvo no celular, com **backup em JSON** para exportar e importar. A internet só é usada na **refeição por foto**, se você configurar sua chave grátis do Google AI Studio: a foto vai para a API do Gemini sem ficar guardada lá, e a chave fica só no aparelho, fora dos backups. No plano grátis o Google pode usar o conteúdo enviado para melhorar os produtos dele.
@@ -149,6 +149,7 @@ As regras seguem as revisões atuais sobre hipertrofia em praticantes naturais:
 | Integrações | Health Connect, Glance (widgets), AlarmManager, serviço em primeiro plano, API do Gemini (plano grátis, Interactions API via HTTP) para ler refeições por foto |
 | Build | Gradle 8.14 (Kotlin DSL), AGP 8.12, R8 com minificação e remoção de recursos |
 | CI/CD | GitHub Actions: cada push na `main` gera e publica um APK assinado |
+| Testes | Regras do coach, telas, fluxos e toques aleatórios no Robolectric; os mesmos fluxos e o APK final num Android 8 e num Android 14 emulados no GitHub Actions |
 | Screenshots | Robolectric + Roborazzi, renderizando as telas reais sem emulador |
 
 ```
@@ -156,6 +157,7 @@ app/src/main/java/com/kgrow/app/
 ├── data/        Modelos, repositório, analytics, coach de hipertrofia, planejador do dia e coach adaptativo
 ├── ui/
 │   ├── screens/     Telas (início, treino ao vivo, progresso, biblioteca, rotinas...)
+│   ├── art/         Desenhos dos exercícios e mapa do corpo, feitos em código
 │   ├── components/  Componentes reutilizáveis (cartões, gráficos, vidro fosco, timer)
 │   └── theme/       Tema AMOLED, cores de destaque e tipografia
 ├── rest/        Timer de descanso, notificação e serviço em primeiro plano
@@ -171,6 +173,12 @@ Requisitos: **JDK 17+** e **Android SDK 36**.
 # APK de release assinado
 ./gradlew assembleRelease
 
+# Testes: regras, telas, fluxos e toques aleatórios (sem emulador)
+./gradlew testDebugUnitTest
+
+# Os mesmos fluxos num celular ou emulador conectado
+./gradlew connectedDebugAndroidTest
+
 # Regerar as imagens do README (sem emulador)
 ./gradlew :app:testDebugUnitTest --tests "*ScreenshotTest*"
 ```
@@ -182,7 +190,7 @@ O APK é assinado com o keystore público em `keystore/`, então as atualizaçõ
 
 ## 🙏 Créditos
 
-Fotos dos exercícios: [Free Exercise DB](https://github.com/yuhonas/free-exercise-db) (domínio público, Unlicense).
+Desenhos dos exercícios: feitos para o app, em Compose. Fotos: [Free Exercise DB](https://github.com/yuhonas/free-exercise-db) (domínio público, Unlicense).
 
 ---
 

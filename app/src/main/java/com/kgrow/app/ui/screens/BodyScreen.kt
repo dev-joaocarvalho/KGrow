@@ -1,5 +1,6 @@
 package com.kgrow.app.ui.screens
 
+import com.kgrow.app.ui.back
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,7 +31,7 @@ fun BodyScreen(vm: AppViewModel, nav: NavHostController) {
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { AppTopBar("Corpo e medidas", onBack = { nav.popBackStack() }) },
+        topBar = { AppTopBar("Corpo e medidas", onBack = { nav.back() }) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { editing = BodyEntry(weightKg = data.body.lastOrNull()?.weightKg) },
@@ -39,14 +40,14 @@ fun BodyScreen(vm: AppViewModel, nav: NavHostController) {
             )
         },
     ) { pad ->
-        LazyColumn(
-            Modifier.padding(pad).fillMaxSize(),
+        FadingList(
+            Modifier.fillMaxSize(), pad = pad,
             contentPadding = PaddingValues(start = sp.screen, end = sp.screen, top = 8.dp, bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(sp.gap),
         ) {
             if (data.body.isEmpty()) {
                 item { EmptyState(Icons.Outlined.MonitorWeight, "Sem registros", "Acompanhe peso, % de gordura e cintura ao longo do tempo.") }
-                return@LazyColumn
+                return@FadingList
             }
             item {
                 val metrics = listOf("Peso", "% gordura", "Cintura")
@@ -55,8 +56,8 @@ fun BodyScreen(vm: AppViewModel, nav: NavHostController) {
                     v?.let { ChartPoint(e.date, it, fmtShort(e.date)) }
                 }
                 AppCard {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        metrics.forEachIndexed { i, m -> FilterChip(metric == i, { metric = i }, label = { Text(m) }) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        metrics.forEachIndexed { i, m -> AppChip(metric == i, { metric = i }, label = { Text(m) }) }
                     }
                     Spacer(Modifier.height(12.dp))
                     if (pts.isEmpty()) Text("Sem dados para esta medida.", color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -1,5 +1,8 @@
 package com.kgrow.app.ui.screens
 
+import com.kgrow.app.ui.open
+import com.kgrow.app.ui.closeIfStillOn
+import com.kgrow.app.ui.back
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,10 +50,10 @@ fun HistoryScreen(vm: AppViewModel, nav: NavHostController) {
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { AppTopBar("Histórico", onBack = { nav.popBackStack() }) },
+        topBar = { AppTopBar("Histórico", onBack = { nav.back() }) },
     ) { pad ->
-        LazyColumn(
-            Modifier.padding(pad).fillMaxSize(),
+        FadingList(
+            Modifier.fillMaxSize(), pad = pad,
             contentPadding = PaddingValues(horizontal = sp.screen, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(sp.gap),
         ) {
@@ -58,14 +61,14 @@ fun HistoryScreen(vm: AppViewModel, nav: NavHostController) {
                 AppCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { month = month.minusMonths(1); selectedDay = null }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Mês anterior") }
-                        Text(fmtMonth(month.atDay(1)), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                        FitText(fmtMonth(month.atDay(1)), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                         IconButton(onClick = { month = month.plusMonths(1); selectedDay = null }, enabled = month < YearMonth.now()) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Próximo mês") }
                     }
                     CalendarGrid(month, settings, byDay.mapValues { it.value.size }, selectedDay) { d -> selectedDay = if (selectedDay == d) null else d }
                     val monthWorkouts = data.workouts.filter { YearMonth.from(it.startedAt.toLocalDate()) == month }
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        InlineStat(Icons.Outlined.FitnessCenter, "${monthWorkouts.size} treinos")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        InlineStat(Icons.Outlined.FitnessCenter, plural(monthWorkouts.size, "treino", "treinos"))
                         InlineStat(Icons.Outlined.Timer, fmtDurationShort(monthWorkouts.sumOf { it.durationMillis() }))
                         InlineStat(Icons.Outlined.BarChart, settings.fmtVolume(monthWorkouts.sumOf { it.volume(settings.countWarmupInVolume) }))
                     }
@@ -74,7 +77,7 @@ fun HistoryScreen(vm: AppViewModel, nav: NavHostController) {
             if (list.isEmpty()) item {
                 EmptyState(Icons.Outlined.EventBusy, "Nenhum treino", if (selectedDay != null) "Nada registrado neste dia." else "Nada registrado neste mês.")
             }
-            items(list, key = { it.id }) { w -> WorkoutCard(vm, w, data, settings) { nav.navigate(Routes.workoutDetail(w.id)) } }
+            items(list, key = { it.id }) { w -> WorkoutCard(vm, w, data, settings) { nav.open(Routes.workoutDetail(w.id)) } }
             item { Spacer(Modifier.height(24.dp)) }
         }
     }
@@ -133,7 +136,7 @@ fun WorkoutDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val w = data.workouts.firstOrNull { it.id == id }
     if (w == null) {
-        LaunchedEffect(Unit) { nav.popBackStack() }
+        LaunchedEffect(Unit) { nav.closeIfStillOn(Routes.WORKOUT_DETAIL) }
         return
     }
     val sp = LocalSpacing.current
@@ -146,13 +149,13 @@ fun WorkoutDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            AppTopBar(if (isFresh) "Resumo do treino" else "Treino", onBack = { nav.popBackStack() }) {
+            AppTopBar(if (isFresh) "Resumo do treino" else "Treino", onBack = { nav.back() }) {
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Opções") }
                     DropdownMenu(menu, { menu = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
                         DropdownMenuItem(text = { Text("Renomear") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; rename = true })
                         DropdownMenuItem(text = { Text("Repetir treino") }, leadingIcon = { Icon(Icons.Default.Replay, null) }, enabled = data.active == null,
-                            onClick = { menu = false; vm.repeatWorkout(w); nav.navigate(Routes.WORKOUT) })
+                            onClick = { menu = false; vm.repeatWorkout(w); nav.open(Routes.WORKOUT) })
                         DropdownMenuItem(text = { Text("Salvar como rotina") }, leadingIcon = { Icon(Icons.Outlined.BookmarkAdd, null) }, onClick = { menu = false; vm.saveWorkoutAsRoutine(w) })
                         DropdownMenuItem(
                             text = { Text("Excluir", color = MaterialTheme.colorScheme.error) },
@@ -164,8 +167,8 @@ fun WorkoutDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
             }
         },
     ) { pad ->
-        LazyColumn(
-            Modifier.padding(pad).fillMaxSize(),
+        FadingList(
+            Modifier.fillMaxSize(), pad = pad,
             contentPadding = PaddingValues(horizontal = sp.screen, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(sp.gap),
         ) {
@@ -199,7 +202,7 @@ fun WorkoutDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
                 }
             }
             item {
-                AppCard {
+                AppCard(Modifier.fillMaxWidth()) {
                     Text("Como foi?", style = MaterialTheme.typography.titleSmall)
                     Row {
                         (1..5).forEach { i ->
@@ -215,7 +218,7 @@ fun WorkoutDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
                 val info = vm.exercise(ex.exerciseId, data)
                 val type = info?.type ?: ExerciseType.WEIGHT_REPS
                 val prevBest = remember(data.workouts) { bestOneRmBefore(ex.exerciseId, data.workouts, w.startedAt, settings.oneRmFormula) }
-                AppCard(onClick = { nav.navigate(Routes.exercise(ex.exerciseId)) }) {
+                AppCard(onClick = { nav.open(Routes.exercise(ex.exerciseId)) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ExerciseAvatar(info, 36.dp)
                         Spacer(Modifier.width(10.dp))

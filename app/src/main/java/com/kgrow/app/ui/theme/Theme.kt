@@ -51,7 +51,26 @@ data class Spacing(val card: Dp, val gap: Dp, val row: Dp, val screen: Dp)
 val LocalSpacing = staticCompositionLocalOf { Spacing(16.dp, 12.dp, 44.dp, 16.dp) }
 val LocalAmoled = staticCompositionLocalOf { true }
 
-private fun onColor(c: Color) = if (c.luminance() > 0.45f) Color.Black else Color.White
+private fun contrast(a: Color, b: Color): Float {
+    val x = a.luminance() + 0.05f
+    val y = b.luminance() + 0.05f
+    return if (x > y) x / y else y / x
+}
+
+private fun onColor(c: Color) = if (contrast(c, Color.Black) >= contrast(c, Color.White)) Color.Black else Color.White
+
+private fun neutral(c: Color) = maxOf(c.red, c.green, c.blue) - minOf(c.red, c.green, c.blue) < 0.06f
+
+/** A cor, escurecida se o fundo é claro, até dar contraste de leitura. */
+fun readableOn(c: Color, bg: Color, min: Float = 3.6f): Color {
+    if (bg.luminance() < 0.5f) return c
+    var t = 0f
+    while (t < 0.8f && contrast(lerp(c, Color.Black, t), bg) < min) t += 0.05f
+    return lerp(c, Color.Black, t)
+}
+
+/** Destaque do tema claro: o branco vira quase preto e as outras cores escurecem até dar contraste. */
+private fun lightAccent(accent: Color, bg: Color) = if (neutral(accent)) Color(0xFF1C1C20) else readableOn(accent, bg, 4.2f)
 
 private fun scheme(settings: Settings, ctx: android.content.Context): ColorScheme {
     val dynamic = settings.dynamicColor && Build.VERSION.SDK_INT >= 31
@@ -71,12 +90,13 @@ private fun scheme(settings: Settings, ctx: android.content.Context): ColorSchem
     val on = onColor(accent)
     return when (settings.themeMode) {
         ThemeMode.LIGHT -> {
-            val p = lerp(accent, Color.Black, 0.35f)
+            val p = lightAccent(accent, Color(0xFFF6F6F7))
+            val soft = if (neutral(accent)) Color(0xFFE2E2E6) else lerp(accent, Color.White, 0.6f)
             lightColorScheme(
                 primary = p, onPrimary = onColor(p),
-                primaryContainer = lerp(accent, Color.White, 0.6f), onPrimaryContainer = Color.Black,
+                primaryContainer = soft, onPrimaryContainer = Color.Black,
                 secondary = p, onSecondary = onColor(p),
-                secondaryContainer = lerp(accent, Color.White, 0.75f), onSecondaryContainer = Color.Black,
+                secondaryContainer = lerp(soft, Color.White, 0.3f), onSecondaryContainer = Color.Black,
                 tertiary = Color(0xFF0EA5E9),
                 background = Color(0xFFF6F6F7), surface = Color(0xFFF6F6F7),
                 surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF1F1F3),
@@ -151,6 +171,7 @@ fun KGrowTheme(settings: Settings, content: @Composable () -> Unit) {
         LocalSpacing provides spacing,
         LocalAmoled provides (settings.themeMode == ThemeMode.AMOLED),
         com.kgrow.app.ui.components.LocalShowExerciseImages provides settings.showExerciseImages,
+        com.kgrow.app.ui.components.LocalExercisePhotos provides settings.exercisePhotos,
     ) {
         MaterialTheme(colorScheme = colors, typography = AppTypography, shapes = shapes, content = content)
     }

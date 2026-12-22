@@ -98,10 +98,13 @@ object Adaptive {
         val done = workouts.filter { it.endedAt != null || it.exercises.any { e -> e.sets.any { s -> s.done } } }
         if (done.size < 3) return Adaptation.NONE.copy(
             insights = listOf(Insight(InsightKind.GOOD, "O coach está aprendendo com você",
-                "Depois de 3 treinos registrados o plano em V começa a se ajustar sozinho à sua evolução.")),
+                "Depois de 3 treinos registrados o plano começa a se ajustar sozinho à sua evolução.")),
         )
-        val window = done.filter { it.startedAt >= now - 6 * WEEK }
+        // Treino de deload é leve de propósito: contar a força dele pareceria uma queda
+        val window = done.filter { it.startedAt >= now - 6 * WEEK && !it.isDeload }
         val resolve: (String) -> Exercise? = { byId[it] }
+        val vShape = settings == null || settings.focus == TrainingFocus.V_SHAPE
+        val priority = settings?.focus?.priority ?: vMuscles
 
         // ---- Força por exercício e por músculo ----
         val exIds = window.flatMap { w -> w.exercises.map { it.exerciseId } }.distinct()
@@ -142,9 +145,9 @@ object Adaptive {
                 // Estagnado com volume abaixo do teto: mais estímulo. No teto, o problema é recuperação.
                 Trend.STALLED -> if (weekly < target.last) 1 else -1
                 Trend.REGRESSING -> -1
-                // Evoluindo: o volume está funcionando. Nos músculos do V, empurra até o topo da faixa.
-                Trend.PROGRESSING -> if (m in vMuscles && weekly < target.first) 1 else 0
-                Trend.UNKNOWN -> if (m in vMuscles && weekly < target.first) 1 else 0
+                // Evoluindo: o volume está funcionando. Nos músculos do foco, empurra até a faixa ideal.
+                Trend.PROGRESSING -> if (m in priority && weekly < target.first) 1 else 0
+                Trend.UNKNOWN -> if (m in priority && weekly < target.first) 1 else 0
             }
             trends[m] = MuscleTrend(m, trend, pct, weekly, delta)
         }
@@ -154,7 +157,7 @@ object Adaptive {
         val trainingWeeks = consecutiveTrainingWeeks(done, now)
         val cycle = settings?.let { Periodization.current(done, it, now) }
         // Deload em andamento continua até completar a semana; um deload recém-terminado bloqueia outro
-        val deloadStart = done.filter { it.startedAt >= now - 14 * DAY && it.name.contains("deload", ignoreCase = true) }.minOfOrNull { it.startedAt }
+        val deloadStart = done.filter { it.startedAt >= now - 14 * DAY && it.isDeload }.minOfOrNull { it.startedAt }
         val deloadOngoing = deloadStart != null && now - deloadStart < 6 * DAY
         val recentDeload = deloadStart != null && !deloadOngoing
         val planned = cycle?.deload ?: (trainingWeeks >= 8)
@@ -167,13 +170,13 @@ object Adaptive {
             else -> "Você treina há $trainingWeeks semanas seguidas sem pausa."
         }
 
-        // ---- Prioridade do V: dorsal e ombros atrás do peito ----
+        // ---- Músculos do foco com pouco volume; no V, também dorsal e ombros atrás do peito ----
         val boost = mutableMapOf<MuscleGroup, Double>()
         val chest = trends[MuscleGroup.CHEST]
-        vMuscles.forEach { m ->
+        priority.forEach { m ->
             val t = trends[m] ?: return@forEach
             val target = Hypertrophy.weeklyTargets[m] ?: return@forEach
-            val behindChest = chest != null && chest.trend != Trend.UNKNOWN && t.trend != Trend.UNKNOWN && t.pctPerWeek < chest.pctPerWeek - 0.5
+            val behindChest = vShape && chest != null && chest.trend != Trend.UNKNOWN && t.trend != Trend.UNKNOWN && t.pctPerWeek < chest.pctPerWeek - 0.5
             val lowVolume = t.avgWeeklySets < target.first
             if (behindChest || lowVolume) boost[m] = 1.3
         }
@@ -186,7 +189,7 @@ object Adaptive {
             val t = trends.getValue(m)
             insights += Insight(InsightKind.PRIORITY, "${m.label} em prioridade",
                 if (t.avgWeeklySets < (Hypertrophy.weeklyTargets[m]?.first ?: 0))
-                    "Só ${fmtSets(t.avgWeeklySets)} séries por semana, abaixo do mínimo para o V. O treino do dia vai puxar esse músculo com mais frequência."
+                    "Só ${fmtSets(t.avgWeeklySets)} séries por semana, abaixo do mínimo para crescer. O treino do dia vai puxar esse músculo com mais frequência."
                 else "Evoluindo mais devagar que o peito. Para o V ficar largo, ele ganha preferência na escolha do treino.")
         }
         trends.values.filter { it.setDelta > 0 && it.trend == Trend.STALLED }.forEach { t ->
@@ -195,14 +198,14 @@ object Adaptive {
         }
         trends.values.filter { it.setDelta < 0 }.forEach { t ->
             insights += Insight(InsightKind.VOLUME_DOWN, "${t.muscle.label}: −1 série",
-                if (t.trend == Trend.REGRESSING) "A força caiu ${"%.1f".format(-t.pctPerWeek)}% por semana. Menos volume para recuperar e voltar a crescer."
+                if (t.trend == Trend.REGRESSING) "A força caiu ${"%.1f".format(ptBR, -t.pctPerWeek)}% por semana. Menos volume para recuperar e voltar a crescer."
                 else "Volume já no teto e a força não sobe: o limite agora é recuperação, não estímulo.")
         }
         stalledEx.mapNotNull { byId[it] }.take(3).forEach { e ->
             insights += Insight(InsightKind.SWAP, "${e.name} travado",
                 "3 treinos sem superar sua melhor marca. O plano troca por uma variação para renovar o estímulo; depois ele pode voltar.")
         }
-        bodyInsight(body, trends, now)?.let { insights += it }
+        bodyInsight(body, trends, now, settings?.goal, vShape)?.let { insights += it }
         val progressing = trends.values.filter { it.trend == Trend.PROGRESSING }
         if (insights.isEmpty() && progressing.isNotEmpty()) insights += Insight(InsightKind.GOOD, "Tudo evoluindo",
             progressing.joinToString(", ") { it.muscle.label.lowercase() }.replaceFirstChar { it.uppercase() } +
@@ -227,8 +230,8 @@ object Adaptive {
         return weeks
     }
 
-    /** Peso e cintura: ajusta a mensagem de dieta para crescer sem alargar a cintura. */
-    private fun bodyInsight(body: List<BodyEntry>, trends: Map<MuscleGroup, MuscleTrend>, now: Long): Insight? {
+    /** Peso e cintura: ajusta a mensagem de dieta ao objetivo, para crescer sem alargar a cintura. */
+    private fun bodyInsight(body: List<BodyEntry>, trends: Map<MuscleGroup, MuscleTrend>, now: Long, goal: BodyGoal?, vShape: Boolean): Insight? {
         val recent = body.filter { it.date >= now - 5 * WEEK }.sortedBy { it.date }
         val weights = recent.filter { it.weightKg != null }
         val waists = recent.filter { it.waistCm != null }
@@ -238,12 +241,16 @@ object Adaptive {
             waists.last().waistCm!! - waists.first().waistCm!! else null
         val stalled = trends.values.count { it.trend == Trend.STALLED || it.trend == Trend.REGRESSING } >=
             trends.values.count { it.trend == Trend.PROGRESSING }.coerceAtLeast(1)
+        val cutting = goal == BodyGoal.CUT
         return when {
             waistGain != null && waistGain >= 1.5 -> Insight(InsightKind.NUTRITION, "Cintura subindo",
-                "+${"%.1f".format(waistGain)} cm nas últimas semanas. Para o V, reduza o superávit para cerca de 200 kcal e mantenha a proteína em 2 g/kg.")
+                "+${"%.1f".format(ptBR, waistGain)} cm nas últimas semanas. " +
+                    if (cutting) "No cutting ela deveria cair: confira as porções e corte cerca de 200 kcal por dia."
+                    else "${if (vShape) "Para o V, reduza" else "Reduza"} o superávit para cerca de 200 kcal e mantenha a proteína em 2 g/kg.")
             ratePct != null && ratePct > 0.6 -> Insight(InsightKind.NUTRITION, "Ganhando peso rápido",
-                "${"%.1f".format(ratePct)}% do peso por semana. Acima de 0,5% boa parte vira gordura e afina o V; corte umas 200 kcal.")
-            ratePct != null && ratePct < 0.05 && stalled -> Insight(InsightKind.NUTRITION, "Falta energia para crescer",
+                "${"%.1f".format(ptBR, ratePct)}% do peso por semana. Acima de 0,5% boa parte vira gordura; corte umas 200 kcal.")
+            // Perder peso só é falta de energia para quem não está tentando secar
+            !cutting && ratePct != null && ratePct < 0.05 && stalled -> Insight(InsightKind.NUTRITION, "Falta energia para crescer",
                 "Peso parado e força travada. Some 200–300 kcal por dia, principalmente em carboidratos perto do treino.")
             else -> null
         }

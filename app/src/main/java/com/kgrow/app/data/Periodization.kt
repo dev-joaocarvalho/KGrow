@@ -77,7 +77,7 @@ object Periodization {
             val end = start.plusWeeks(1)
             val inWeek = workouts.filter { val d = it.startedAt.toLocalDate(); !d.isBefore(start) && d.isBefore(end) }
             val sets = inWeek.sumOf { w -> w.exercises.sumOf { e -> e.sets.count { it.done && it.type != SetType.WARMUP } } }
-            val deloads = inWeek.count { it.name.contains("deload", ignoreCase = true) }
+            val deloads = inWeek.count { it.isDeload }
             if (inWeek.size < 2 || sets < 25 || deloads * 2 >= inWeek.size) break
             completed++
             start = start.minusWeeks(1)

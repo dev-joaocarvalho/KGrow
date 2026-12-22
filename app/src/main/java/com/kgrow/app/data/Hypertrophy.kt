@@ -243,6 +243,37 @@ object Hypertrophy {
 
     private fun roundTo(kg: Double, step: Double): Double = if (step <= 0) kg else floor(kg / step + 0.0001) * step
 
+    /** Séries de trabalho da última sessão normal; as de deload são leves de propósito e só valem se não houver outra. */
+    private fun lastWorkingSets(ex: Exercise, workouts: List<Workout>): List<WorkoutSet> =
+        previousSets(ex.id, workouts.filterNot { it.isDeload }).ifEmpty { previousSets(ex.id, workouts) }
+            .filter { it.type != SetType.WARMUP && (it.reps ?: 0) > 0 }
+
+    /** Menor aumento de carga que faz sentido para o exercício, sempre em kg (em libras, de 5 em 5 ou de 2,5 em 2,5 lb). */
+    private fun loadStep(ex: Exercise, s: Settings): Double {
+        val small = ex.muscle == MuscleGroup.SHOULDERS && ExerciseMeta.get(ex.id)?.compound == false
+        return when {
+            s.unit == WeightUnit.LB -> (if (small) 2.5 else 5.0) / LB_PER_KG
+            ex.equipment == Equipment.DUMBBELL -> s.weightStep.coerceAtMost(2.0)
+            small -> s.weightStep.coerceAtMost(1.0)
+            else -> s.weightStep
+        }
+    }
+
+    /** Semana de deload: a mesma carga da última vez, parando 3 a 4 repetições antes da falha. */
+    fun deloadLoad(ex: Exercise, workouts: List<Workout>, s: Settings): LoadSuggestion? {
+        val normal = nextLoad(ex, workouts, s) ?: return null
+        val last = lastWorkingSets(ex, workouts)
+        if (last.isEmpty()) return normal
+        val top = last.maxOf { it.weight ?: 0.0 }.takeIf { it > 0 && ex.type.usesWeight }
+        val reps = (last.filter { top == null || (it.weight ?: 0.0) >= top - 0.01 }.minOf { it.reps ?: 0 } - 3).coerceAtLeast(3)
+        return LoadSuggestion(
+            top, normal.reps,
+            if (top != null) "Deload: ${s.fmtWeight(top)} × $reps" else "Deload: $reps repetições",
+            "Semana leve: mesma carga, menos repetições e longe da falha. O corpo se recupera e a força volta maior.",
+            targetReps = reps,
+        )
+    }
+
     /**
      * Progressão dupla: mantém o peso até todas as séries atingirem o topo da faixa,
      * depois sobe a carga e volta para a base da faixa.
@@ -250,12 +281,8 @@ object Hypertrophy {
     fun nextLoad(ex: Exercise, workouts: List<Workout>, s: Settings): LoadSuggestion? {
         val p = prescription(ex) ?: return null
         if (!ex.type.usesReps) return null
-        val last = previousSets(ex.id, workouts).filter { it.type != SetType.WARMUP && (it.reps ?: 0) > 0 }
-        val step = when {
-            ex.equipment == Equipment.DUMBBELL -> s.weightStep.coerceAtMost(2.0)
-            ex.muscle == MuscleGroup.SHOULDERS && ExerciseMeta.get(ex.id)?.compound == false -> s.weightStep.coerceAtMost(1.0)
-            else -> s.weightStep
-        }
+        val last = lastWorkingSets(ex, workouts)
+        val step = loadStep(ex, s)
         if (last.isEmpty()) {
             return LoadSuggestion(
                 null, p.repsLabel,
@@ -281,7 +308,7 @@ object Hypertrophy {
         val lastText = "Última vez: ${s.fmtWeight(top)} × ${reps.joinToString(", ")}"
         // Carga que rende a base da faixa com ~2 repetições de reserva.
         val e1rm = atTop.maxOf { oneRepMax(it.weight ?: 0.0, it.reps ?: 0, OneRmFormula.EPLEY) }
-        val fromE1rm = roundTo(e1rm / (1 + (p.repsLow + 2) / 30.0), step)
+        val fromE1rm = roundTo(e1rm / (1 + (p.repsLow + 2) / 30.0), step).coerceAtLeast(step)
         return when {
             reps.all { it >= p.repsHigh } -> {
                 val next = if (reps.min() >= p.repsHigh + 4) maxOf(fromE1rm, top + step) else top + step

@@ -1,5 +1,6 @@
 package com.kgrow.app.ui.screens
 
+import com.kgrow.app.ui.back
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -76,10 +77,10 @@ fun WaterScreen(vm: AppViewModel, nav: NavHostController) {
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { AppTopBar("Água", onBack = { nav.popBackStack() }) },
+        topBar = { AppTopBar("Água", onBack = { nav.back() }) },
     ) { pad ->
-        LazyColumn(
-            Modifier.padding(pad).fillMaxSize(),
+        FadingList(
+            Modifier.fillMaxSize(), pad = pad,
             contentPadding = PaddingValues(start = sp.screen, end = sp.screen, top = 4.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(sp.gap),
         ) {
@@ -93,7 +94,7 @@ fun WaterScreen(vm: AppViewModel, nav: NavHostController) {
                         if (total >= goal) Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.CheckCircle, null, tint = WaterBlue, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Meta de ${fmtWater(goal)} batida · $pct%", color = WaterBlue, style = MaterialTheme.typography.bodyMedium)
+                            Text("Meta de ${fmtWater(goal)} batida · $pct%", color = WaterBlue.legible(), style = MaterialTheme.typography.bodyMedium)
                         } else Text(
                             "de ${fmtWater(goal)} · $pct% · faltam ${fmtWater(goal - total)}",
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -106,11 +107,11 @@ fun WaterScreen(vm: AppViewModel, nav: NavHostController) {
                         }
                         Spacer(Modifier.height(8.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { custom = true }, modifier = Modifier.weight(1f)) {
-                                Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Outra quantidade")
+                            OutlinedButton(onClick = { custom = true }, modifier = Modifier.weight(1.5f), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                                Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); FitText("Outra quantidade")
                             }
-                            OutlinedButton(onClick = vm::undoWater, enabled = today.isNotEmpty()) {
-                                Icon(Icons.AutoMirrored.Outlined.Undo, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Desfazer")
+                            OutlinedButton(onClick = vm::undoWater, enabled = today.isNotEmpty(), modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 10.dp)) {
+                                Icon(Icons.AutoMirrored.Outlined.Undo, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); FitText("Desfazer")
                             }
                         }
                     }
@@ -205,7 +206,7 @@ fun WaterScreen(vm: AppViewModel, nav: NavHostController) {
                         Spacer(Modifier.height(6.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(60 to "1 h", 90 to "1h30", 120 to "2 h", 180 to "3 h").forEach { (min, label) ->
-                                FilterChip(
+                                AppChip(
                                     selected = s.waterReminderEveryMin == min,
                                     onClick = { vm.updateSettings { it.copy(waterReminderEveryMin = min) } },
                                     label = { Text(label) },
@@ -261,7 +262,7 @@ private fun CupButton(ml: Int, modifier: Modifier = Modifier, onClick: () -> Uni
     ) {
         Icon(if (ml >= 500) Icons.Outlined.WaterDrop else Icons.Outlined.LocalDrink, null, tint = WaterBlue)
         Spacer(Modifier.height(4.dp))
-        Text("+${fmtWater(ml)}", fontWeight = FontWeight.Bold, color = WaterBlue, textAlign = TextAlign.Center)
+        FitText("+${fmtWater(ml)}", Modifier.padding(horizontal = 4.dp), fontWeight = FontWeight.Bold, color = WaterBlue.legible(), textAlign = TextAlign.Center)
     }
 }
 
