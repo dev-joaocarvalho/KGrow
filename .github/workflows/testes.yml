@@ -30,6 +30,8 @@ jobs:
       - name: Testes
         run: |
           chmod +x gradlew
+          # O repositório de bibliotecas às vezes recusa downloads (429): baixa antes, com novas tentativas
+          for i in 1 2 3; do ./gradlew assembleDebugUnitTest && break; sleep $((i * 60)); done
           ./gradlew testDebugUnitTest lintDebug --stacktrace
       - uses: actions/upload-artifact@v4
         if: always()
@@ -43,12 +45,12 @@ jobs:
   android:
     name: Android ${{ matrix.android }}
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { android: '8', api: 26, target: google_apis }
+          - { android: '8', api: 26, target: default }
           - { android: '14', api: 34, target: google_apis }
     steps:
       - uses: actions/checkout@v4
@@ -65,17 +67,32 @@ jobs:
       - name: Compilar
         run: |
           chmod +x gradlew .github/scripts/aparelho.sh
-          ./gradlew assembleDebug assembleDebugAndroidTest assembleRelease --stacktrace
+          # O repositório de bibliotecas às vezes recusa downloads (429): tenta de novo antes de falhar
+          for i in 1 2 3; do ./gradlew assembleDebug assembleDebugAndroidTest assembleRelease --stacktrace && break; [ $i = 3 ] && exit 1; sleep $((i * 60)); done
+          # Libera a memória do computador para o emulador
+          ./gradlew --stop
+          pkill -f KotlinCompileDaemon || true
       - name: Rodar no Android
+        id: android
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
-        with:
+        with: &emulador
           api-level: ${{ matrix.api }}
           target: ${{ matrix.target }}
           arch: x86_64
-          profile: pixel_6
+          profile: Nexus 4
+          cores: 4
+          ram-size: 4096M
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           script: .github/scripts/aparelho.sh
+      # Só repete quando quem caiu foi o emulador; falha do app não ganha segunda chance
+      - name: Repetir se o emulador caiu
+        id: repetir
+        if: steps.android.outcome == 'failure' && hashFiles('aparelho/emulador-caiu') != ''
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with: *emulador
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -84,3 +101,6 @@ jobs:
             app/build/reports/androidTests
             aparelho
           retention-days: 7
+      - name: Resultado
+        if: steps.android.outcome != 'success' && steps.repetir.outcome != 'success'
+        run: exit 1
