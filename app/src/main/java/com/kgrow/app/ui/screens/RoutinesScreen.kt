@@ -54,25 +54,19 @@ fun RoutinesScreen(vm: AppViewModel, nav: NavHostController) {
         topBar = {
             TabHeader("Treinos") { IconButton(onClick = { newFolder = true }) { Icon(Icons.Outlined.CreateNewFolder, "Nova pasta") } }
         },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { nav.open(Routes.routine("new")) },
-                icon = { Icon(Icons.Default.Add, null) }, text = { Text("Nova rotina") },
-                containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.padding(bottom = LocalBottomInset.current),
-            )
-        },
     ) { pad ->
         FadingList(
             Modifier.fillMaxSize(), pad = pad,
-            contentPadding = PaddingValues(start = sp.screen, end = sp.screen, bottom = 88.dp + LocalBottomInset.current),
+            contentPadding = PaddingValues(start = sp.screen, end = sp.screen, bottom = 24.dp + LocalBottomInset.current),
             verticalArrangement = Arrangement.spacedBy(sp.gap),
         ) {
             item {
+                // No topo, e não num botão flutuante: em celular pequeno ele cobria o "Iniciar" da primeira rotina
                 Row(horizontalArrangement = Arrangement.spacedBy(sp.gap)) {
-                    QuickAction(Icons.Default.Add, "Treino vazio", Modifier.weight(1f)) {
+                    QuickAction(Icons.Default.PlayArrow, "Treino vazio", Modifier.weight(1f)) {
                         vm.startEmptyWorkout(); nav.open(Routes.WORKOUT)
                     }
+                    QuickAction(Icons.Default.Add, "Nova rotina", Modifier.weight(1f)) { nav.open(Routes.routine("new")) }
                     QuickAction(Icons.Outlined.History, "Histórico", Modifier.weight(1f)) { nav.open(Routes.HISTORY) }
                 }
             }
@@ -156,9 +150,9 @@ fun RoutinesScreen(vm: AppViewModel, nav: NavHostController) {
 @Composable
 private fun QuickAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
     AppCard(modifier, onClick = onClick, padding = 14.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             IconBadge(icon, size = 34.dp)
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.height(8.dp))
             FitText(label, style = MaterialTheme.typography.titleSmall)
         }
     }
