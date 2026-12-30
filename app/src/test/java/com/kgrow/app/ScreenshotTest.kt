@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performTextInput
@@ -201,6 +202,19 @@ class ScreenshotTest {
         }
         rule.mainClock.advanceTimeBy(1500)
         rule.onRoot().captureRoboImage(File(out, "16-natural.png").path)
+        vm.openRoute.value = Routes.WIDGETS
+        rule.mainClock.advanceTimeBy(2500)
+        rule.onRoot().captureRoboImage(File(out, "24-widgets.png").path)
+        vm.openRoute.value = Routes.HYPERTROPHY
+        rule.mainClock.advanceTimeBy(2500)
+        // O relógio do teste é manual: rola aos poucos até o cartão das repetições chegar ao topo
+        for (i in 1..40) {
+            val at = rule.onAllNodesWithText("6, 12 ou 20 repetições?").fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.top
+            if (at != null && at < 600f) break
+            rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.6f, endY = bottom * 0.48f, durationMillis = 900) }
+            rule.mainClock.advanceTimeBy(1500)
+        }
+        rule.onRoot().captureRoboImage(File(out, "23-ciencia.png").path)
     }
 
     /** Calculadora de dieta e a leitura de uma refeição por foto. */

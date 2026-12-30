@@ -57,8 +57,8 @@
   <tr>
     <td align="center"><img src="docs/screenshots/20-calculadora.png" width="200" alt="Calculadora de dieta"><br><sub><b>Calculadora de dieta</b></sub></td>
     <td align="center"><img src="docs/screenshots/21-calculadora-conta.png" width="200" alt="Conta passo a passo"><br><sub><b>A conta, passo a passo</b></sub></td>
-    <td></td>
-    <td></td>
+    <td align="center"><img src="docs/screenshots/23-ciencia.png" width="200" alt="O que a ciência diz"><br><sub><b>O que a ciência diz, com os estudos</b></sub></td>
+    <td align="center"><img src="docs/screenshots/24-widgets.png" width="200" alt="Widgets"><br><sub><b>8 widgets para a tela inicial</b></sub></td>
   </tr>
 </table>
 
@@ -98,12 +98,12 @@ A cada treino registrado o app recalcula o plano usando os seus próprios dados:
 | Cintura subindo ou peso parado | Ajusta a orientação de **superávit calórico** |
 
 ### 🗓️ Treino do dia automático
-Escolhe entre *Costas e bíceps*, *Peito, ombros e tríceps*, *Pernas e abdômen*, *Ombros e braços* e *Superior em V* pela **recuperação de cada músculo** e pelo volume que ainda falta na semana. Cada exercício já vem com séries, faixa de repetições, descanso, aquecimento e **carga sugerida** por progressão dupla.
+Divide a semana conforme os dias que você tem: **corpo inteiro** até 3 dias, **superior e inferior** com 4 e **puxar, empurrar e pernas** com 5 ou 6. Entre as fichas, escolhe a de hoje pela **recuperação de cada músculo** e pelo volume que ainda falta na semana, sem passar de 11 séries por músculo num treino só. Cada exercício já vem com séries, faixa de repetições, descanso, aquecimento e **carga sugerida** por progressão dupla.
 
 ### 🏋️ Treino ao vivo
 - Coluna "anterior" com o último treino e preenchimento automático
 - Tipos de série (aquecimento, drop, falha), RPE e supersets
-- **Timer de descanso** com contagem regressiva, barra de progresso e próxima série na notificação, mantido por um serviço em primeiro plano
+- **Timer de descanso** com 7 sons próprios (marimba, sino, cristal, suave, digital, ringue e gongo), contagem sonora nos 3 segundos finais e notificação minimalista: o tempo, a próxima série e uma barra fina. No Android 16 ela vira uma atualização ao vivo
 - Aviso de **recorde pessoal** na hora e calculadora de anilhas
 
 ### 📈 Progresso
@@ -114,7 +114,7 @@ Mapa de calor de frequência, volume semanal, séries por músculo, 1RM estimado
 
 ### 💧 Hidratação, widgets e integrações
 - Meta de água com lembretes inteligentes
-- Widgets de **água**, **semana de treino** e **volume**
+- **8 widgets** no tema e na cor do app: treino de hoje (já começa em um toque), descanso (contagem sem abrir o app), recuperação muscular, semana, dieta, água, volume por músculo e constância. A galeria em Ajustes coloca cada um na tela inicial
 - Envio dos treinos ao **Health Connect**, para o GymRats e outros apps fazerem o check-in sozinhos
 
 ### 🎨 Feito para usar na academia
@@ -125,15 +125,17 @@ Sem conta e sem anúncios: tudo fica salvo no celular, com **backup em JSON** pa
 
 ## 🧬 Base científica
 
-As regras seguem as revisões atuais sobre hipertrofia em praticantes naturais:
+As regras seguem as revisões atuais sobre hipertrofia, e o app mostra cada estudo com link em *Hipertrofia natural → Estudos*:
 
-- **Volume:** 10 a 20 séries duras por músculo na semana, com dorsal e ombros no topo da faixa
-- **Intensidade:** séries terminando a 0–3 repetições da falha
-- **Repetições:** compostos pesados de 6 a 10, máquinas de 8 a 12 e isoladores de 10 a 20
-- **Frequência:** cada músculo 2× por semana
-- **Amplitude:** preferência por exercícios que alongam o músculo sob carga
+- **Volume:** 10 a 20 séries duras por músculo na semana (o secundário conta meia), com os músculos do foco no topo da faixa ([ACSM, 2026](https://doi.org/10.1249/mss.0000000000003897); [Pelland, 2026](https://doi.org/10.1007/s40279-025-02344-w))
+- **Séries por treino:** no máximo 11 por músculo, de onde o ganho extra quase some ([Remmert, 2026](https://doi.org/10.1007/s40279-026-02590-6))
+- **Repetições:** de 5 a 30 o músculo cresce igual perto da falha ([Lopez, 2021](https://doi.org/10.1249/mss.0000000000002585)); o app usa 6 a 12 nos pesados e 10 a 20 nos isolados porque cansa menos
+- **Esforço:** séries terminando a 0–3 repetições da falha ([Robinson, 2024](https://doi.org/10.1007/s40279-024-02069-2); [Refalo, 2024](https://doi.org/10.1080/02640414.2024.2321021))
+- **Descanso:** 1,5 min nos isolados e 2 a 2,5 min nos pesados ([Singer, 2024](https://doi.org/10.3389/fspor.2024.1429789))
+- **Frequência:** 2 a 3 dias por músculo, para dividir o volume; com o mesmo total de séries, a frequência em si quase não muda o resultado ([Schoenfeld, 2019](https://doi.org/10.1080/02640414.2018.1555906))
+- **Exercícios:** tríceps acima da cabeça, panturrilha em pé, flexora sentada e stiff têm prioridade; máquina e peso livre rendem igual
 - **Progressão dupla:** subir a carga só quando todas as séries chegam ao topo da faixa
-- **Periodização:** blocos de acúmulo com esforço e volume crescentes e deload planejado a cada 4 a 6 semanas
+- **Periodização:** blocos de 4 a 6 semanas com esforço e volume crescentes e uma semana leve no fim, para baixar o cansaço
 - **Proteína:** 1,6 a 2,2 g/kg por dia, com cerca de 0,4 g/kg por refeição em 3 a 6 refeições
 - **Ritmo de ganho:** expectativa de músculo pelo nível de treino (modelo de Alan Aragon) e superávit menor para quem já é avançado
 - **Suplementos:** creatina monoidratada de 3 a 5 g por dia como o único com efeito claro sobre a massa muscular

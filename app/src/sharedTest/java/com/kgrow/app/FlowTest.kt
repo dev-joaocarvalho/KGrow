@@ -3,6 +3,8 @@ package com.kgrow.app
 import android.Manifest
 import android.content.Context
 import android.os.Build
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -116,6 +118,36 @@ class FlowTest {
             rule.waitUntil(15_000) { RestController.state.value == null }
         }
         wait("Recuperação muscular")
+    }
+
+    /** No Android 16 a contagem aparece como atualização ao vivo; nos anteriores, com o visual próprio do app. */
+    @Test fun contagemDoDescansoUsaOVisualCertoDoAndroid() {
+        onboarded()
+        rule.runOnUiThread { RestController.start("Supino", 60, "Próxima: Supino · série 2 de 4") }
+        val n = RestController.serviceNotification()
+        if (Build.VERSION.SDK_INT >= 36) {
+            @Suppress("DEPRECATION") assertNull("visual próprio impede a atualização ao vivo", n.contentView)
+            assertTrue("não pode virar atualização ao vivo", n.hasPromotableCharacteristics())
+        } else @Suppress("DEPRECATION") assertNotNull(n.contentView)
+        assertEquals("Supino · série 2 de 4", n.extras.getCharSequence("android.text").toString())
+    }
+
+    /** Escolher um som nos ajustes troca o aviso do fim do descanso. */
+    @Test fun escolherSomDoDescanso() {
+        onboarded()
+        rule.runOnUiThread { rule.activity.setContent { SoundSheetHost() } }
+        tap("Ringue")
+        assertEquals(RestSound.BOXE, repo.settings.value.restSound)
+        tap("Sem som")
+        assertEquals(RestSound.NONE, repo.settings.value.restSound)
+        // Sem som não há contagem sonora, e a opção fica apagada
+        rule.onNodeWithText("Contagem nos 3 segundos finais").assertIsNotEnabled()
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun SoundSheetHost() {
+        val s = repo.settings.collectAsState().value
+        com.kgrow.app.ui.theme.KGrowTheme(s) { com.kgrow.app.ui.components.RestSoundContent(s, repo::updateSettings) }
     }
 
     /** Excluir um treino volta para a lista, sem fechar também a tela de trás. */

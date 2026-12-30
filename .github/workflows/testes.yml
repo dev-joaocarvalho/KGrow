@@ -52,6 +52,7 @@ jobs:
         include:
           - { android: '8', api: 26, target: default }
           - { android: '14', api: 34, target: google_apis }
+          - { android: '16', api: 36, target: google_apis }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

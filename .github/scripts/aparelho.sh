@@ -50,7 +50,7 @@ acha() {
 # Toca num texto, rolando a tela até ele aparecer
 toca() {
   local p i
-  for i in 1 2 3 4 5 6; do
+  for i in $(seq 1 "${VEZES:-6}"); do
     p=$(acha "$1")
     if [ -n "$p" ]; then
       set -- "$1" $p
@@ -82,7 +82,23 @@ etapa "Passeio pelas telas"
 toca "Exercícios" && foto 5-exercicios
 toca "Treinos" && foto 6-treinos
 toca "Progresso" && foto 7-progresso
-toca "Início" && toca "Começar treino" && foto 8-treino && toca "Concluir série" && foto 9-descanso
+
+etapa "Widget na tela inicial"
+if toca "Início" && toca "Ajustes" && VEZES=14 toca "Widgets" && foto 11-galeria-de-widgets && toca "Adicionar"; then
+  # O botão desta janela é do Android e muda de nome conforme a versão
+  for b in "Add to home screen" "Add automatically" "ADD AUTOMATICALLY" "Add"; do
+    [ -n "$(acha "$b")" ] && { foto 12-pedido-do-widget; toca "$b"; break; }
+  done
+  a shell input keyevent KEYCODE_HOME; sleep 6; foto 13-widget-na-tela-inicial
+  a shell dumpsys appwidget > aparelho/widgets.txt
+  grep -q "$APP.*TodayWidgetReceiver" aparelho/widgets.txt || { vivo "widget"; echo "::error::O widget não foi registrado no Android"; status=1; }
+fi
+
+etapa "Treino, descanso e notificação"
+a shell am force-stop "$APP"; abre
+toca "Começar treino" && foto 8-treino && toca "Concluir série" && foto 9-descanso
+a shell cmd statusbar expand-notifications; sleep 3; foto 14-notificacao-do-descanso
+a shell cmd statusbar collapse; sleep 1
 
 # Sem teclas de sistema: a ideia é ficar dentro do app. Queda de outro app (o teclado do Android 8 cai sozinho)
 # não interrompe os toques; o que reprova é o KGrow fechar ou travar, conferido logo abaixo

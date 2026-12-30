@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.kgrow.app.data.*
+import com.kgrow.app.rest.RestController
 import com.kgrow.app.ui.KGrowApp
 import com.kgrow.app.ui.Routes
 import com.kgrow.app.ui.theme.KGrowTheme
@@ -47,7 +48,7 @@ class AllScreensTest {
             null to "inicio", Routes.HYPERTROPHY to "coach", Routes.PROGRESS to "progresso", Routes.EXERCISES to "exercicios",
             Routes.exercise("lat_pulldown") to "exercicio", Routes.exercise("hip_thrust") to "exercicio2", Routes.ROUTINES to "treinos", Routes.PROGRAMS to "programas",
             Routes.WATER to "agua", Routes.GYM to "academia", Routes.NUTRITION to "nutricao", Routes.DIET_CALC to "dieta", Routes.BODY to "corpo",
-            Routes.HISTORY to "historico", Routes.SETTINGS to "ajustes", Routes.exerciseEdit("new") to "novo-exercicio", Routes.routine("new") to "nova-rotina",
+            Routes.HISTORY to "historico", Routes.SETTINGS to "ajustes", Routes.WIDGETS to "widgets", Routes.exerciseEdit("new") to "novo-exercicio", Routes.routine("new") to "nova-rotina",
             data.routines.firstOrNull()?.let { Routes.routine(it.id) to "rotina" },
             data.workouts.firstOrNull()?.let { Routes.workoutDetail(it.id) to "treino-feito" },
         )
@@ -68,7 +69,22 @@ class AllScreensTest {
         rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.75f, endY = bottom * 0.35f, durationMillis = 1200) }
         rule.mainClock.advanceTimeBy(1800)
         rule.onRoot().captureRoboImage(File(out, "treino-rolado.png").path)
+        RestController.init(ApplicationProvider.getApplicationContext())
+        RestController.start("Supino reto", 90, "Próxima: Supino reto · série 3 de 4 · 80 kg × 8")
+        rule.mainClock.advanceTimeBy(1500)
+        rule.onRoot().captureRoboImage(File(out, "treino-descanso.png").path)
+        RestController.skip()
         montage(out)
+    }
+
+    /** A folha de sons, que abre do treino e dos ajustes. */
+    @Test fun somDoDescanso() {
+        rule.setContent {
+            KGrowTheme(Settings(themeMode = ThemeMode.LIGHT)) {
+                androidx.compose.material3.Surface { com.kgrow.app.ui.components.RestSoundContent(Settings()) {} }
+            }
+        }
+        rule.onRoot().captureRoboImage(File(System.getProperty("user.dir"), "build/ui/descanso/sons.png").path)
     }
 
     /** Junta as telas numa folha só, em tamanho reduzido, para comparar de uma vez. */
