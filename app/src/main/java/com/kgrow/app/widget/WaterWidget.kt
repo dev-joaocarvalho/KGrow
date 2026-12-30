@@ -2,25 +2,21 @@ package com.kgrow.app.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.GlanceId
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
-import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.appWidgetBackground
-import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -46,17 +42,8 @@ import java.time.LocalDate
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-class WaterWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Exact
-
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val repo = Repository.get(context)
-        provideContent {
-            val data by repo.data.collectAsState()
-            val settings by repo.settings.collectAsState()
-            WaterContent(data, settings)
-        }
-    }
+class WaterWidget : DataWidget() {
+    @Composable override fun Content(data: AppData, s: Settings) = WaterContent(data, s)
 }
 
 class WaterWidgetReceiver : GlanceAppWidgetReceiver() {
@@ -87,15 +74,9 @@ private fun WaterContent(data: AppData, s: Settings) {
     val progress = total / goal.toFloat()
     val streak = data.waterStreak(goal)
     val wide = size.width >= 220.dp
-    val bg = WidgetArt.background(context.px(size.width), context.px(size.height), context.px(24.dp).toFloat(), pal.accent, pal.dark, glow = WidgetArt.WATER)
     val cups = s.waterCups.ifEmpty { listOf(250) }
 
-    Box(
-        GlanceModifier.fillMaxSize().appWidgetBackground()
-            .background(ImageProvider(bg), ContentScale.FillBounds)
-            .clickable(openApp(context, WaterReminder.OPEN_WATER))
-            .padding(14.dp),
-    ) {
+    WidgetShell(pal, openApp(context, WaterReminder.OPEN_WATER), glow = WidgetArt.WATER) {
         if (wide) {
             val bubble = (size.height - 28.dp).coerceAtMost(size.width * 0.42f).coerceAtLeast(64.dp)
             Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
@@ -115,12 +96,20 @@ private fun WaterContent(data: AppData, s: Settings) {
                         cups.take(fit).forEachIndexed { i, ml ->
                             if (i > 0) Spacer(GlanceModifier.width(6.dp))
                             PillButton(
-                                "+${fmtWater(ml)}", WaterBlue.copy(alpha = if (pal.dark) 0.22f else 0.16f), if (pal.dark) Color(0xFFBDE3FF) else Color(0xFF0B5CC2),
+                                "+${fmtWater(ml)}", pal.water, if (pal.dark) Color(0xFFBDE3FF) else Color(0xFF0B5CC2),
                                 actionRunCallback<AddWaterAction>(actionParametersOf(MlKey to ml)), GlanceModifier.defaultWeight(),
                             )
                         }
                     }
                 }
+            }
+        } else if (size.height < 130.dp) {
+            // Sem altura para a bolha: o número e o botão bastam
+            Column(GlanceModifier.fillMaxSize()) {
+                WText(fmtWater(total), pal.text, 20.sp, bold = true)
+                WText("de ${fmtWater(goal)}", pal.sub, 12.sp)
+                Spacer(GlanceModifier.defaultWeight())
+                PillButton("+${fmtWater(cups.first())}", WaterBlue, Color.White, actionRunCallback<AddWaterAction>(actionParametersOf(MlKey to cups.first())), GlanceModifier.fillMaxWidth(), height = 32.dp)
             }
         } else {
             val bubble = min(size.width.value - 28, size.height.value - 28 - 40).coerceAtLeast(56f).dp

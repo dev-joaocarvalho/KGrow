@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -119,6 +120,24 @@ internal fun BodyMap(modifier: Modifier = Modifier, tint: (MuscleGroup) -> Color
             scale(k, k, Offset.Zero)
         }) { drawBody(shapes, body, idle, tint) }
     }
+}
+
+/** O mesmo desenho em bitmap, para os widgets da tela inicial. */
+internal fun bodyMapBitmap(w: Int, h: Int, body: Color, idle: Color, tint: (MuscleGroup) -> Color?): android.graphics.Bitmap {
+    val image = androidx.compose.ui.graphics.ImageBitmap(w.coerceAtLeast(1), h.coerceAtLeast(1))
+    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+        androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr,
+        androidx.compose.ui.graphics.Canvas(image), androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat()),
+    ) {
+        val k = min(size.width / 184f, size.height / 196f)
+        val gap = ((size.width - 184f * k) / 3).coerceIn(-8f * k, 10f * k)
+        val left = (size.width - 200f * k - gap) / 2
+        for ((i, shapes) in listOf(BodyShapes.front, BodyShapes.back).withIndex()) withTransform({
+            translate(left + i * (100f * k + gap), (size.height - 196f * k) / 2)
+            scale(k, k, Offset.Zero)
+        }) { drawBody(shapes, body, idle, tint) }
+    }
+    return image.asAndroidBitmap()
 }
 
 /** Parte do corpo que aparece na imagem de cada músculo: de costas ou não, e o recorte. */

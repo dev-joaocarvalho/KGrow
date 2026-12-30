@@ -76,6 +76,13 @@ class MainActivity : ComponentActivity() {
         vm.openRoute.value = when (target) {
             WaterReminder.OPEN_WATER -> Routes.WATER
             "workout" -> if (vm.data.value.active != null) Routes.WORKOUT else Routes.ROUTINES
+            // Botão do widget: começa o treino do dia na hora, ou volta ao que está em andamento
+            "start" -> {
+                if (vm.data.value.active == null) com.kgrow.app.widget.todayPlan(vm.data.value, vm.settings.value)?.let(vm::startPlan)
+                if (vm.data.value.active != null) Routes.WORKOUT else Routes.ROUTINES
+            }
+            "nutrition" -> Routes.NUTRITION
+            "progress" -> Routes.PROGRESS
             "routines" -> Routes.ROUTINES
             "home" -> Routes.HOME
             "hypertrophy" -> Routes.HYPERTROPHY

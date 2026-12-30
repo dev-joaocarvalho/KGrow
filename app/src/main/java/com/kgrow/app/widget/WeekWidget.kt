@@ -2,21 +2,17 @@ package com.kgrow.app.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
-import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.appWidgetBackground
-import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -35,7 +31,6 @@ import androidx.glance.text.TextStyle
 import androidx.glance.text.Text
 import androidx.glance.unit.ColorProvider
 import com.kgrow.app.data.AppData
-import com.kgrow.app.data.Repository
 import com.kgrow.app.data.Settings
 import com.kgrow.app.data.startOfWeek
 import com.kgrow.app.data.toLocalDate
@@ -44,17 +39,8 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
-class WeekWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Exact
-
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val repo = Repository.get(context)
-        provideContent {
-            val data by repo.data.collectAsState()
-            val settings by repo.settings.collectAsState()
-            WeekContent(data, settings)
-        }
-    }
+class WeekWidget : DataWidget() {
+    @Composable override fun Content(data: AppData, s: Settings) = WeekContent(data, s)
 }
 
 class WeekWidgetReceiver : GlanceAppWidgetReceiver() {
@@ -85,10 +71,8 @@ private fun WeekContent(data: AppData, s: Settings) {
     val streak = weekStreak(data.workouts, s)
     val last = data.workouts.maxByOrNull { it.startedAt }
     val active = data.active
-    val all = com.kgrow.app.data.ExerciseLibrary.all + data.customExercises
-    val today0 = com.kgrow.app.data.DailyPlanner.plans(data.workouts, all, s).firstOrNull()
+    val today0 = if (active == null) todayPlan(data, s) else null
     val wide = size.width >= 220.dp
-    val bg = WidgetArt.background(context.px(size.width), context.px(size.height), context.px(24.dp).toFloat(), pal.accent, pal.dark)
     val days = (0..6).map { i ->
         val d = start.plusDays(i.toLong())
         when {
@@ -103,23 +87,15 @@ private fun WeekContent(data: AppData, s: Settings) {
     }
     val open = openApp(context, if (active != null) "workout" else "home")
 
-    Box(
-        GlanceModifier.fillMaxSize().appWidgetBackground()
-            .background(ImageProvider(bg), ContentScale.FillBounds)
-            .clickable(open)
-            .padding(14.dp),
-    ) {
+    WidgetShell(pal, open) {
         if (wide) {
             val ring = (size.height - 28.dp).coerceAtMost(110.dp).coerceAtLeast(64.dp)
             Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 Ring(ring, count, goal, pal)
                 Spacer(GlanceModifier.width(14.dp))
                 Column(GlanceModifier.defaultWeight()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        WText("SEMANA", pal.sub, 11.sp, bold = true, modifier = GlanceModifier.defaultWeight())
-                        if (streak > 0) WText("$streak ${if (streak == 1) "semana" else "semanas"} seguidas", pal.accentColor, 11.sp, bold = true)
-                    }
-                    Spacer(GlanceModifier.height(6.dp))
+                    WText(if (streak > 0) "$streak ${if (streak == 1) "SEMANA SEGUIDA" else "SEMANAS SEGUIDAS"}" else "ESTA SEMANA", pal.sub, 11.sp, bold = true)
+                    Spacer(GlanceModifier.height(8.dp))
                     WeekRow(size.width - ring - 42.dp, days, letters, pal)
                     Spacer(GlanceModifier.height(8.dp))
                     when {
@@ -151,8 +127,8 @@ private fun WeekContent(data: AppData, s: Settings) {
                 Ring(ring, count, goal, pal)
                 Spacer(GlanceModifier.height(6.dp))
                 WText(
-                    if (active != null) "Treino em andamento" else if (streak > 0) "$streak sem. seguidas" else "treinos na semana",
-                    if (active != null || streak > 0) pal.accentColor else pal.sub, 11.sp, bold = active != null || streak > 0,
+                    if (active != null) "Em andamento" else if (streak > 0) "$streak ${if (streak == 1) "semana" else "semanas"}" else "na semana",
+                    pal.sub, 11.sp, bold = true,
                 )
             }
         }
@@ -162,7 +138,7 @@ private fun WeekContent(data: AppData, s: Settings) {
 @Composable
 private fun Ring(size: Dp, count: Int, goal: Int, pal: WidgetPalette) {
     val context = glanceContext()
-    val art = WidgetArt.ring(context.px(size), count / goal.toFloat(), pal.accent, pal.track)
+    val art = WidgetArt.thinRing(context.px(size), count / goal.toFloat(), pal.accent, pal.track)
     Box(GlanceModifier.size(size), contentAlignment = Alignment.Center) {
         Image(ImageProvider(art), "Treinos na semana", GlanceModifier.size(size))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -175,21 +151,7 @@ private fun Ring(size: Dp, count: Int, goal: Int, pal: WidgetPalette) {
 @Composable
 private fun WeekRow(width: Dp, days: List<WidgetArt.Day>, letters: List<String>, pal: WidgetPalette) {
     val context = glanceContext()
-    val h = 22.dp
-    val art = WidgetArt.week(context.px(width), context.px(h), days, pal.accent, pal.track)
-    Column(GlanceModifier.width(width)) {
-        Image(ImageProvider(art), "Dias treinados", GlanceModifier.width(width).height(h), contentScale = ContentScale.FillBounds)
-        Spacer(GlanceModifier.height(3.dp))
-        Row(GlanceModifier.fillMaxWidth()) {
-            letters.forEachIndexed { i, l ->
-                Text(
-                    l, GlanceModifier.defaultWeight(),
-                    style = TextStyle(
-                        color = ColorProvider(if (days[i] == WidgetArt.Day.TODAY || days[i] == WidgetArt.Day.DONE) pal.text else pal.sub),
-                        fontSize = 10.sp, textAlign = TextAlign.Center,
-                    ),
-                )
-            }
-        }
-    }
+    val h = 26.dp
+    val art = WidgetArt.week(context.px(width), context.px(h), days, letters, pal.accent, pal.onAccent.toArgb(), pal.text.toArgb(), pal.sub.toArgb(), pal.track)
+    Image(ImageProvider(art), "Dias treinados na semana: ${days.count { it == WidgetArt.Day.DONE }}", GlanceModifier.width(width).height(h))
 }

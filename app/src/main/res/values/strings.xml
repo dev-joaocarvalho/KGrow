@@ -1,6 +1,11 @@
 <resources>
     <string name="app_name">KGrow</string>
+    <string name="widget_today_desc">O treino do dia e o botão que já começa</string>
+    <string name="widget_rest_desc">Contagem do descanso em um toque, sem abrir o app</string>
+    <string name="widget_recovery_desc">O corpo pintado e a porcentagem de cada músculo</string>
+    <string name="widget_week_desc">Meta da semana, dias treinados e sequência</string>
+    <string name="widget_diet_desc">Calorias, proteína, carboidrato e gordura de hoje</string>
     <string name="widget_water_desc">Água do dia com meta e botões de copo</string>
-    <string name="widget_week_desc">Treinos da semana, sequência e último treino</string>
-    <string name="widget_volume_desc">Volume semanal por músculo para o shape em V</string>
+    <string name="widget_volume_desc">Séries por músculo nos últimos 7 dias e a faixa ideal</string>
+    <string name="widget_streak_desc">Mapa dos dias treinados e a sequência de semanas</string>
 </resources>
