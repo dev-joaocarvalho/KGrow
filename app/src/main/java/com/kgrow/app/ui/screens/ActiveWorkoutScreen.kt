@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -64,6 +65,7 @@ fun ActiveWorkoutScreen(vm: AppViewModel, nav: NavHostController) {
 
     var showPicker by remember { mutableStateOf(false) }
     var replaceTarget by remember { mutableStateOf<String?>(null) }
+    var restSound by remember { mutableStateOf(false) }
     var showFinish by remember { mutableStateOf(false) }
     var showDiscard by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
@@ -123,7 +125,7 @@ fun ActiveWorkoutScreen(vm: AppViewModel, nav: NavHostController) {
                 drawStopIndicator = {},
             )
             AnimatedVisibility(rest != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                rest?.let { RestCard(it, now, vm) }
+                rest?.let { RestCard(it, now, vm) { restSound = true } }
             }
             val nextUp = remember(w.exercises, data.workouts) { nextSetOf(w, vm, settings) }
             NextUpBanner(if (rest == null) nextUp?.first else null, nextUp?.second) {
@@ -239,6 +241,7 @@ fun ActiveWorkoutScreen(vm: AppViewModel, nav: NavHostController) {
             onDismiss = { smartSwapFor = null },
         )
     }
+    if (restSound) RestSoundSheet(settings, vm::updateSettings) { restSound = false }
     if (showFinish) FinishDialog(vm, w, settings, onDismiss = { showFinish = false }) { updateRoutine ->
         showFinish = false
         val id = vm.finishWorkout(updateRoutine)
@@ -249,35 +252,60 @@ fun ActiveWorkoutScreen(vm: AppViewModel, nav: NavHostController) {
 }
 
 @Composable
-private fun RestCard(r: RestTimer, now: Long, vm: AppViewModel) {
+private fun RestCard(r: RestTimer, now: Long, vm: AppViewModel, onSound: () -> Unit) {
     val left = ((r.endsAt - now) / 1000.0).coerceAtLeast(0.0)
+    val sec = kotlin.math.ceil(left).toInt()
     val progress = (left / r.total).toFloat().coerceIn(0f, 1f)
+    val scheme = MaterialTheme.colorScheme
+    // Nos 3 segundos finais o número pulsa junto com os toques
+    val pulse = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(sec) {
+        if (sec in 1..3) {
+            pulse.snapTo(1.16f)
+            pulse.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 200f))
+        } else pulse.snapTo(1f)
+    }
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = scheme.surfaceContainerHigh,
         shape = MaterialTheme.shapes.large,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Descanso", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(fmtSeconds(kotlin.math.ceil(left).toInt()), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
-                    val sub = r.next.ifBlank { r.exerciseName }
-                    if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                }
-                FilledTonalButton(onClick = { vm.adjustRest(-15) }, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("−15") }
-                Spacer(Modifier.width(6.dp))
-                FilledTonalButton(onClick = { vm.adjustRest(15) }, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("+15") }
-                Spacer(Modifier.width(6.dp))
-                Button(onClick = vm::skipRest, contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Pular") }
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(88.dp).drawBehind {
+                    val w = 5.dp.toPx()
+                    val box = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
+                    val at = androidx.compose.ui.geometry.Offset(w / 2, w / 2)
+                    val line = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawArc(scheme.surfaceContainerHighest, -90f, 360f, false, at, box, style = line)
+                    if (progress > 0f) drawArc(scheme.primary, -90f, 360f * progress, false, at, box, style = line)
+                },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    fmtSeconds(sec), maxLines = 1, softWrap = false,
+                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                    modifier = Modifier.graphicsLayer { scaleX = pulse.value; scaleY = pulse.value },
+                )
             }
-            Spacer(Modifier.height(10.dp))
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                drawStopIndicator = {},
-            )
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Descanso", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    IconButton(onClick = onSound, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.AutoMirrored.Outlined.VolumeUp, "Som do descanso", Modifier.size(18.dp), tint = scheme.onSurfaceVariant)
+                    }
+                }
+                val sub = r.next.removePrefix("Próxima: ").ifBlank { r.exerciseName }
+                if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val pad = PaddingValues(horizontal = 4.dp)
+                    FilledTonalButton(onClick = { vm.adjustRest(-15) }, contentPadding = pad, modifier = Modifier.weight(1f).height(36.dp)) { Text("−15", maxLines = 1) }
+                    FilledTonalButton(onClick = { vm.adjustRest(15) }, contentPadding = pad, modifier = Modifier.weight(1f).height(36.dp)) { Text("+15", maxLines = 1) }
+                    Button(onClick = vm::skipRest, contentPadding = pad, modifier = Modifier.weight(1.2f).height(36.dp)) { Text("Pular", maxLines = 1) }
+                }
+            }
         }
     }
 }
@@ -350,7 +378,7 @@ private fun ActiveExerciseCard(
                     }
                     if (!permanentNote.isNullOrBlank()) NoteLine(permanentNote, pinned = true)
                     if (ex.notes.isNotBlank()) NoteLine(ex.notes, pinned = false)
-                    if (settings.hypertrophyCoach && info != null) CoachStrip(info, data.workouts, settings, rirAdjust, deload) { kg, reps -> vm.applySuggestion(ex.id, kg, reps) }
+                    if (settings.hypertrophyCoach && info != null) CoachStrip(info, data.workouts, settings, rirAdjust, deload, ex.sets.count { it.type != SetType.WARMUP }) { kg, reps -> vm.applySuggestion(ex.id, kg, reps) }
 
                     Spacer(Modifier.height(8.dp))
                     SetHeader(type, settings)

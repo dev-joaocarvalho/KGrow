@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Os sons são achados pelo nome: sem isto, a limpeza do APK final poderia tirá-los -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/rest_*" />

@@ -154,12 +154,12 @@ class WorkoutTest {
     }
 
     @Test fun `sem vibracao o aviso usa o canal silencioso`() {
-        RestController.vibrate = false; RestController.inForeground = false
+        RestController.configure(Settings(vibrate = false)); RestController.inForeground = false
         RestController.onAlarm("Supino", "", System.currentTimeMillis())
         val n = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.last()
-        assertEquals("rest_done_quiet", n.channelId)
+        assertEquals("rest_done_marimba_quiet", n.channelId)
         assertFalse(app.getSystemService(NotificationManager::class.java).getNotificationChannel(n.channelId).shouldVibrate())
-        RestController.vibrate = true
+        RestController.configure(Settings())
     }
 
     @Test fun `todo exercicio tem o proprio desenho`() {

@@ -12,20 +12,28 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.content.res.ColorStateList
 import android.media.AudioAttributes
-import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
+import com.kgrow.app.AppIcon
 import com.kgrow.app.MainActivity
 import com.kgrow.app.R
+import com.kgrow.app.data.Repository
+import com.kgrow.app.data.RestSound
+import com.kgrow.app.data.Settings
+import com.kgrow.app.widget.KGrowWidgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,9 +43,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * @param exerciseName exercício que acabou de ter a série concluída
@@ -55,13 +60,14 @@ object RestController {
 
     private const val CHANNEL_TIMER = "rest_timer"
     private const val CHANNEL_DONE = "rest_done"
-    private const val CHANNEL_DONE_QUIET = "rest_done_quiet"
     internal const val ID_TIMER = 1001
     private const val ID_DONE = 1002
 
     const val ACTION_DONE = "com.kgrow.app.REST_DONE"
     const val ACTION_ADD = "com.kgrow.app.REST_ADD"
     const val ACTION_SKIP = "com.kgrow.app.REST_SKIP"
+    const val ACTION_MORE = "com.kgrow.app.REST_MORE"
+    private const val MORE_SEC = 30
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
@@ -81,14 +87,37 @@ object RestController {
 
     @Volatile var inForeground = false
     @Volatile var notificationsEnabled = true
+        private set
     @Volatile var vibrate = true
+        private set
     @Volatile var accent: Int = com.kgrow.app.data.WHITE_ACCENT.toInt()
+        private set
+    @Volatile var sound = RestSound.MARIMBA
+        private set
+    @Volatile var countdown = true
+        private set
+
+    /** Mantém o processador acordado nos segundos finais: com a tela apagada, a contagem sonora atrasaria. */
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    /** Contagem sonora já iniciada neste descanso. */
+    private var ticking = false
 
     fun init(context: Context) {
         if (::app.isInitialized && app === context.applicationContext) return
         app = context.applicationContext
         service = null
         pendingSince = 0L
+        // O alarme pode recriar o processo sem abrir o app: os ajustes vêm direto do que está salvo
+        runCatching { configure(Repository.get(app).settings.value) }.onFailure { createChannels() }
+    }
+
+    fun configure(s: Settings) {
+        vibrate = s.vibrate
+        notificationsEnabled = s.restNotification
+        sound = s.restSound
+        countdown = s.restCountdown
+        accent = AppIcon.accentOf(app, s).toInt()
         createChannels()
     }
 
@@ -107,6 +136,9 @@ object RestController {
     fun skip() {
         job?.cancel()
         _state.value = null
+        stopTicking()
+        releaseCpu()
+        refreshWidget()
         cancelAlarm()
         stopService()
         nm().cancel(ID_TIMER)
@@ -115,6 +147,9 @@ object RestController {
     private fun set(r: RestTimer) {
         _state.value = r
         nm().cancel(ID_DONE)
+        stopTicking()
+        refreshWidget()
+        keepCpu(r)
         scheduleAlarm(r.endsAt)
         startService()
         showCountdown(r)
@@ -129,6 +164,11 @@ object RestController {
                     break
                 }
                 val sec = remainingSec(cur)
+                // Quem escolheu "sem som" ou desligou os avisos não ouve a contagem
+                if (sec == 3 && !ticking && countdown && sound != RestSound.NONE && cur.total > 5 && (inForeground || notificationsEnabled)) {
+                    ticking = true
+                    RestSounds.playCountdown(app)
+                }
                 if (sec != lastShown) {
                     lastShown = sec
                     showCountdown(cur)
@@ -142,7 +182,30 @@ object RestController {
     private fun remainingSec(r: RestTimer): Int =
         ((r.endsAt - System.currentTimeMillis() + 999) / 1000).toInt().coerceAtLeast(0)
 
-    /** Fim do descanso: em primeiro plano so vibra; em segundo plano avisa por notificacao. */
+    private fun refreshWidget() { scope.launch(Dispatchers.Default) { KGrowWidgets.refreshRest(app) } }
+
+    private fun stopTicking() {
+        if (ticking) RestSounds.stop()
+        ticking = false
+    }
+
+    private fun keepCpu(r: RestTimer) {
+        releaseCpu()
+        if (!countdown || sound == RestSound.NONE) return
+        wakeLock = runCatching {
+            app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "KGrow:descanso").apply {
+                setReferenceCounted(false)
+                acquire((r.endsAt - System.currentTimeMillis()).coerceIn(0L, 15 * 60_000L) + 2_000L)
+            }
+        }.getOrNull()
+    }
+
+    private fun releaseCpu() {
+        runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
+        wakeLock = null
+    }
+
+    /** Fim do descanso: com o app aberto toca e vibra; em segundo plano o som é o do canal da notificação. */
     private fun finish() {
         val r = _state.value ?: return
         _state.value = null
@@ -150,7 +213,11 @@ object RestController {
         cancelAlarm()
         stopService()
         nm().cancel(ID_TIMER)
+        ticking = false
+        releaseCpu()
+        refreshWidget()
         if (inForeground || !notificationsEnabled) {
+            RestSounds.play(app, sound)
             if (vibrate) vibrateDone()
         } else {
             showDone(r.exerciseName, r.next)
@@ -164,6 +231,7 @@ object RestController {
             return
         }
         // Processo recriado pelo alarme: o estado em memoria se perdeu, mas o aviso ainda vale
+        refreshWidget()
         stopService()
         nm().cancel(ID_TIMER)
         if (!inForeground && System.currentTimeMillis() - endsAt < 60_000) showDone(name, next)
@@ -189,7 +257,7 @@ object RestController {
     }
 
     /** Notificação para o serviço entrar em primeiro plano, mesmo que o descanso já tenha acabado. */
-    internal fun serviceNotification(): Notification = _state.value?.let { buildCountdown(it) }
+    fun serviceNotification(): Notification = _state.value?.let { buildCountdown(it) }
         ?: NotificationCompat.Builder(app, CHANNEL_TIMER)
             .setSmallIcon(R.drawable.ic_stat_timer)
             .setContentTitle("Descanso")
@@ -223,25 +291,23 @@ object RestController {
             setSound(null, null)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
-        val done = NotificationChannel(CHANNEL_DONE, "Fim do descanso", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Avisa quando o descanso termina"
-            enableVibration(true)
-            vibrationPattern = longArrayOf(0, 300, 150, 300, 150, 500)
-            setSound(
-                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
-                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT).build(),
-            )
+        // No Android 8+ quem manda no som e na vibração é o canal, que não muda depois de criado:
+        // cada combinação tem o seu, e os das escolhas antigas saem da lista do sistema
+        val id = doneChannel()
+        val chosen = sound
+        val shake = vibrate
+        val done = NotificationChannel(id, "Fim do descanso", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Avisa quando o descanso termina · ${chosen.label}"
+            enableVibration(shake)
+            if (shake) vibrationPattern = longArrayOf(0, 300, 150, 300, 150, 500)
+            setSound(RestSounds.uri(app, chosen), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
-        // No Android 8+ quem manda na vibração é o canal: sem vibração, o aviso usa este
-        val quiet = NotificationChannel(CHANNEL_DONE_QUIET, "Fim do descanso (sem vibrar)", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Usado quando a vibração está desligada no app"
-            enableVibration(false)
-            setSound(done.sound, done.audioAttributes)
-            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-        }
-        manager.createNotificationChannels(listOf(timer, done, quiet))
+        manager.createNotificationChannels(listOf(timer, done))
+        manager.notificationChannels.filter { it.id.startsWith(CHANNEL_DONE) && it.id != id }.forEach { manager.deleteNotificationChannel(it.id) }
     }
+
+    internal fun doneChannel() = "${CHANNEL_DONE}_${sound.name.lowercase()}" + if (vibrate) "" else "_quiet"
 
     private fun openApp(): PendingIntent = PendingIntent.getActivity(
         app, 0,
@@ -257,23 +323,36 @@ object RestController {
 
     private fun clock(sec: Int) = "${sec / 60}:${"%02d".format(sec % 60)}"
 
-    private fun buildCountdown(r: RestTimer): Notification {
+    private fun nextText(name: String, next: String) = next.removePrefix("Próxima: ")
+        .ifBlank { name.takeIf { it.isNotBlank() && it != "Descanso" } ?: "Próxima série" }
+
+    /**
+     * Contagem do descanso: o tempo em destaque, a próxima série e uma barra fina que esvazia.
+     * No Android 16 vira uma atualização ao vivo, com o tempo também na barra de status.
+     */
+    internal fun buildCountdown(r: RestTimer): Notification {
         val left = remainingSec(r)
-        val elapsed = (r.total - left).coerceIn(0, r.total)
-        val endsAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(r.endsAt))
-        val next = r.next.ifBlank { r.exerciseName.takeIf { it.isNotBlank() && it != "Descanso" }?.let { "Próxima série: $it" } ?: "Próxima série em breve" }
-        val n = NotificationCompat.Builder(app, CHANNEL_TIMER)
+        val next = nextText(r.exerciseName, r.next)
+        val b = NotificationCompat.Builder(app, CHANNEL_TIMER)
             .setSmallIcon(R.drawable.ic_stat_timer)
-            .setContentTitle("Descanso · ${clock(left)} restantes")
+            .setContentTitle("${clock(left)} de descanso")
             .setContentText(next)
-            .setStyle(NotificationCompat.BigTextStyle().bigText("$next\nTermina às $endsAt · total ${clock(r.total)}"))
-            .setSubText("termina às ${endsAt.dropLast(3)}")
-            .setProgress(r.total, elapsed, false)
-            // Cronometro desenhado pelo sistema: continua exato mesmo se o processo pausar
-            .setWhen(r.endsAt)
-            .setShowWhen(true)
-            .setUsesChronometer(true)
-            .setChronometerCountDown(true)
+        if (Build.VERSION.SDK_INT >= 36) {
+            b.setStyle(
+                NotificationCompat.ProgressStyle()
+                    .setProgressSegments(listOf(NotificationCompat.ProgressStyle.Segment(r.total).setColor(accent)))
+                    .setProgress((r.total - left).coerceIn(0, r.total)),
+            )
+                // Cronometro desenhado pelo sistema: continua exato mesmo se o processo pausar
+                .setWhen(r.endsAt).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
+                .setRequestPromotedOngoing(true)
+        } else {
+            b.setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                .setCustomContentView(countdownView(R.layout.notif_rest, r, next))
+                .setCustomBigContentView(countdownView(R.layout.notif_rest_big, r, next))
+                .setShowWhen(false)
+        }
+        return b
             .setTimeoutAfter((r.endsAt - System.currentTimeMillis()).coerceAtLeast(1000L) + 2000L)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -283,13 +362,25 @@ object RestController {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setColor(accent)
             .setContentIntent(openApp())
-            .addAction(0, "−15s", broadcast("$ACTION_ADD:-15", 2))
-            .addAction(0, "+15s", broadcast("$ACTION_ADD:15", 3))
+            .addAction(0, "−15 s", broadcast("$ACTION_ADD:-15", 2))
+            .addAction(0, "+15 s", broadcast("$ACTION_ADD:15", 3))
             .addAction(0, "Pular", broadcast(ACTION_SKIP, 4))
             .build()
-        // Android 16+: pede "Live Update", com o tempo restante num chip da barra de status
-        if (Build.VERSION.SDK_INT >= 36) n.extras.putBoolean("android.requestPromotedOngoing", true)
-        return n
+    }
+
+    internal fun countdownView(layout: Int, r: RestTimer, next: String): RemoteViews = RemoteViews(app.packageName, layout).apply {
+        val ms = (r.endsAt - System.currentTimeMillis()).coerceAtLeast(0)
+        // O relógio é do sistema: segue certo mesmo se o processo pausar
+        setChronometer(R.id.rest_clock, SystemClock.elapsedRealtime() + ms, null, true)
+        setChronometerCountDown(R.id.rest_clock, true)
+        setTextViewText(R.id.rest_next, next)
+        setProgressBar(R.id.rest_bar, r.total * 10, (ms / 100).toInt().coerceIn(0, r.total * 10), false)
+        // Cor de destaque na barra; branco, preto e cinza ficam com a cor do texto, que sempre aparece no fundo
+        val hsl = FloatArray(3).also { ColorUtils.colorToHSL(accent, it) }
+        if (Build.VERSION.SDK_INT >= 31 && hsl[1] > 0.15f) {
+            fun bar(l: Float) = ColorStateList.valueOf(ColorUtils.HSLToColor(floatArrayOf(hsl[0], hsl[1], l)))
+            setColorStateList(R.id.rest_bar, "setProgressTintList", bar(hsl[2].coerceAtMost(0.42f)), bar(hsl[2].coerceAtLeast(0.6f)))
+        }
     }
 
     @android.annotation.SuppressLint("MissingPermission")
@@ -300,12 +391,17 @@ object RestController {
 
     @android.annotation.SuppressLint("MissingPermission")
     private fun showDone(name: String, next: String) {
-        if (!canNotify()) { if (vibrate) vibrateDone(); return }
-        val text = next.ifBlank { if (name.isBlank() || name == "Descanso") "Bora para a próxima série" else "Próxima série: $name" }
-        val n = NotificationCompat.Builder(app, if (vibrate) CHANNEL_DONE else CHANNEL_DONE_QUIET)
+        if (!canNotify()) { RestSounds.play(app, sound); if (vibrate) vibrateDone(); return }
+        val more = PendingIntent.getBroadcast(
+            app, 5,
+            Intent(app, RestReceiver::class.java).setAction(ACTION_MORE).putExtra("name", name).putExtra("next", next),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(app, doneChannel())
             .setSmallIcon(R.drawable.ic_stat_timer)
-            .setContentTitle("Descanso finalizado · hora da série")
-            .setContentText(text)
+            .setContentTitle("Hora da série")
+            .setContentText(nextText(name, next))
+            .addAction(0, "+$MORE_SEC s de descanso", more)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -319,6 +415,9 @@ object RestController {
             .build()
         nm().notify(ID_DONE, n)
     }
+
+    /** Mais um pouco de descanso, pedido no aviso de fim. */
+    internal fun more(name: String, next: String) = start(name, MORE_SEC, next)
 
     // ---------- Alarme (garante o aviso com a tela apagada) ----------
 
@@ -394,6 +493,8 @@ class RestReceiver : BroadcastReceiver() {
                 intent.getLongExtra("endsAt", 0L),
             )
             action == RestController.ACTION_SKIP -> RestController.skip()
+            action == RestController.ACTION_MORE ->
+                RestController.more(intent.getStringExtra("name").orEmpty(), intent.getStringExtra("next").orEmpty())
             action.startsWith(RestController.ACTION_ADD) ->
                 RestController.adjust(action.substringAfter(':').toIntOrNull() ?: 15)
         }

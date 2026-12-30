@@ -1,0 +1,6 @@
+<resources>
+    <!-- Notificação do descanso: acompanha o tema claro ou escuro do sistema -->
+    <color name="notif_text">#FF16181C</color>
+    <color name="notif_sub">#FF5B616B</color>
+    <color name="notif_track">#1F000000</color>
+</resources>

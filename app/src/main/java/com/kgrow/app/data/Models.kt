@@ -192,6 +192,19 @@ enum class Density(val label: String) { COMPACT("Compacto"), COMFORTABLE("Confor
 /** Cor de destaque padrão: branco (a opção "Prata" das configurações). */
 const val WHITE_ACCENT = 0xFFE5E5E5
 
+/** Sons do fim do descanso. Cada um tem um arquivo próprio em res/raw, criado para o app. */
+enum class RestSound(val label: String, val detail: String) {
+    MARIMBA("Marimba", "Quatro notas subindo"),
+    SINO("Sino", "Duas notas claras"),
+    CRISTAL("Cristal", "Agudo e leve"),
+    SUAVE("Suave", "Acorde calmo"),
+    DIGITAL("Digital", "Bipes de cronômetro"),
+    BOXE("Ringue", "Três toques de gongo de luta"),
+    GONGO("Gongo", "Grave e longo"),
+    SYSTEM("Padrão do celular", "O som das suas notificações"),
+    NONE("Sem som", "Só vibração e notificação"),
+}
+
 /** Verde-limão, o padrão das versões antigas. */
 const val LIME_ACCENT = 0xFFB6FF3B
 
@@ -210,6 +223,10 @@ data class Settings(
     val smartRest: Boolean = true,
     val hypertrophyCoach: Boolean = true,
     val restNotification: Boolean = true,
+    /** Som do fim do descanso. */
+    val restSound: RestSound = RestSound.MARIMBA,
+    /** Três toques curtos nos 3 segundos finais do descanso. */
+    val restCountdown: Boolean = true,
     val vibrate: Boolean = true,
     val keepScreenOn: Boolean = true,
     val showRpe: Boolean = false,

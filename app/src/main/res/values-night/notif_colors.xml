@@ -1,0 +1,5 @@
+<resources>
+    <color name="notif_text">#FFF4F5F7</color>
+    <color name="notif_sub">#FFA9AFB9</color>
+    <color name="notif_track">#2EFFFFFF</color>
+</resources>

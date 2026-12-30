@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -44,6 +45,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
     val sp = LocalSpacing.current
     var dialog by remember { mutableStateOf<String?>(null) }
     var customColor by remember { mutableStateOf(false) }
+    var restSound by remember { mutableStateOf(false) }
     var keyDialog by remember { mutableStateOf(false) }
     val visionKey by vm.visionKey.collectAsStateWithLifecycle()
     var confirmReset by remember { mutableStateOf(false) }
@@ -154,6 +156,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
             item { SectionTitle("Tela inicial") }
             item {
                 AppCard(padding = 0.dp) {
+                    SettingRow(Icons.Outlined.Widgets, "Widgets", "${com.kgrow.app.widget.WidgetKind.entries.size} opções para a tela inicial do celular") { nav.open(Routes.WIDGETS) }
                     SwitchRow("Imagens nos exercícios", s.showExerciseImages) { v -> set { it.copy(showExerciseImages = v) } }
                     if (s.showExerciseImages) SwitchRow("Usar fotos no lugar dos desenhos", s.exercisePhotos) { v -> set { it.copy(exercisePhotos = v) } }
                     SwitchRow("Gráfico de treinos por semana", s.homeShowWeekChart) { v -> set { it.copy(homeShowWeekChart = v) } }
@@ -181,6 +184,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                     SettingRow(Icons.Outlined.Scale, "Unidade de peso", s.unit.label) { set { it.copy(unit = if (it.unit == WeightUnit.KG) WeightUnit.LB else WeightUnit.KG) } }
                     SettingRow(Icons.Outlined.Timer, "Descanso padrão", fmtSeconds(s.defaultRest)) { dialog = "rest" }
                     SwitchRow("Iniciar descanso ao concluir série", s.autoStartRest) { v -> set { it.copy(autoStartRest = v) } }
+                    SettingRow(Icons.AutoMirrored.Outlined.VolumeUp, "Som do descanso", s.restSound.label + if (s.restCountdown && s.restSound != RestSound.NONE) " · contagem nos 3 s finais" else "") { restSound = true }
                     SwitchRow("Notificação do descanso", s.restNotification) { v -> set { it.copy(restNotification = v) } }
                     SwitchRow("Lembrete do treino do dia", s.coachReminders) { v -> set { it.copy(coachReminders = v) } }
                     if (s.coachReminders) SettingRow(Icons.Outlined.Alarm, "Horário do lembrete", s.reminderHour?.let { "${it}h" } ?: "Automático") { dialog = "reminder" }
@@ -286,6 +290,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                 if (list.isNotEmpty()) set { it.copy(plates = list) }
             }, onDismiss = { dialog = null })
     }
+    if (restSound) RestSoundSheet(s, ::set) { restSound = false }
     if (keyDialog) ApiKeyDialogHost(vm) { keyDialog = false }
     if (customColor) HueColorDialog(Color(s.accent), onPick = { c -> set { it.copy(accent = c, dynamicColor = false) } }, onDismiss = { customColor = false })
     if (confirmReset) ConfirmDialog("Apagar tudo?", "Todos os treinos, rotinas, exercícios personalizados e medidas serão apagados. Isso não pode ser desfeito.", "Apagar",

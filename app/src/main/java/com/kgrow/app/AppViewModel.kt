@@ -38,9 +38,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         addVProgramOnce()
         viewModelScope.launch {
             settings.collect {
-                RestController.vibrate = it.vibrate
-                RestController.notificationsEnabled = it.restNotification
-                RestController.accent = AppIcon.accentOf(app, it).toInt()
+                RestController.configure(it)
             }
         }
         viewModelScope.launch {
