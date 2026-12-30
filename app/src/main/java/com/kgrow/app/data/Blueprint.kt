@@ -12,8 +12,9 @@ data class PlanRule(val title: String, val text: String)
  * O melhor plano para a pessoa, pela evidência atual em hipertrofia para naturais.
  * No primeiro acesso deixa marcado o que a ciência indica, com o motivo, para a pessoa só seguir.
  *
- * Bases: frequência de 2× por músculo na semana (Schoenfeld 2016), 10–20 séries semanais (Schoenfeld 2017),
- * descanso de 2–3 min nos compostos (Schoenfeld 2016), parar perto da falha (Refalo 2023),
+ * Bases: 10 séries ou mais por semana, com retorno decrescente (ACSM 2026; Pelland 2026), até ~11 por músculo em cada
+ * treino (Remmert 2026), o que pede 2 ou mais dias por músculo; descanso acima de 60–90 s (Singer 2024); parar perto
+ * da falha (Robinson 2024; Refalo 2024); carga livre entre 5 e 30 repetições (Lopez 2021);
  * ritmo de peso de 0,25–0,5%/semana no bulking (Iraki 2019) e 0,5–1% no cutting (Helms 2014).
  */
 object Blueprint {
@@ -76,8 +77,8 @@ object Blueprint {
         val why = buildString {
             append(
                 when (n) {
-                    3 -> "3 treinos já trabalham cada músculo cerca de 2 vezes por semana, o que rende mais do que 1 vez (Schoenfeld, 2016)."
-                    4 -> "4 treinos dividem 10 a 20 séries por músculo em 2 estímulos na semana, a faixa que mais faz crescer (Schoenfeld, 2017)."
+                    3 -> "3 treinos de corpo inteiro trabalham cada músculo 3 vezes na semana, com poucas séries por dia e cada uma rendendo mais."
+                    4 -> "4 treinos, superior e inferior, dividem 10 a 20 séries por músculo em 2 dias. Num dia só, o que passa de 11 séries quase não rende (Remmert, 2026)."
                     else -> "5 treinos espalham o volume alto que o avançado precisa sem sessões longas e cansativas."
                 },
             )
@@ -94,14 +95,15 @@ object Blueprint {
     fun minutes(s: Settings): Recommended<Int> {
         val short = s.experience == Experience.BEGINNER || (s.age ?: 30) >= 60
         return if (short) Recommended(60, "60 min", "60 min bastam agora: menos exercícios, mais técnica e o volume a que seu corpo responde melhor.")
-        else Recommended(75, "75 min", "75 min cabem 5 a 7 exercícios com 2 a 3 min de descanso nos pesados. Descansar o suficiente faz crescer mais do que treinar correndo (Schoenfeld, 2016).")
+        else Recommended(75, "75 min", "75 min cabem 5 a 7 exercícios com 2 a 3 min de descanso nos pesados. Treinar correndo, com menos de 1 min, rende menos (Singer, 2024).")
     }
 
     fun daysNote(s: Settings, n: Int): String? {
         val rec = days(s).value
         return when {
             n == rec -> null
-            n == 2 -> "Com 2 dias cada músculo treina só 1 vez por semana. Funciona, mas cresce menos. O ideal para você é $rec."
+            n == 2 -> "Com 2 dias o app faz corpo inteiro e cada músculo treina 2 vezes. Funciona bem, só com menos volume. O ideal para você é $rec."
+            n == 3 -> "Com 3 dias o app faz corpo inteiro e cada músculo treina 3 vezes. Dá ótimo resultado, só com menos volume. O ideal para você é $rec."
             n < rec -> "Dá resultado, mas com menos volume na semana. O ideal para você é $rec."
             s.experience == Experience.BEGINNER && n >= 5 -> "Para iniciante, $n dias passam do ponto: a recuperação vira o limite e o ganho não aumenta."
             else -> "Mais dias não trazem mais músculo sozinhos. O coach distribui o volume e coloca descanso quando precisar."
@@ -128,12 +130,19 @@ object Blueprint {
     fun rules(s: Settings, body: List<BodyEntry>): List<PlanRule> = buildList {
         val prio = s.focus.priority.joinToString(" e ") { it.label.lowercase() }
         val acc = Periodization.accumulationWeeks(s.experience)
-        add(PlanRule("Volume", "10 a 20 séries por músculo na semana" + if (prio.isNotEmpty()) ", com mais em $prio, o seu foco." else ", divididas por igual."))
+        val vol = if (s.experience == Experience.BEGINNER) "7 a 15 séries por músculo na semana, o bastante para quem começa" else "10 a 20 séries por músculo na semana"
+        val how = when (s.split) {
+            Split.FULL_BODY -> "corpo inteiro a cada treino"
+            Split.UPPER_LOWER -> "superior e inferior, 2 vezes cada"
+            Split.PUSH_PULL_LEGS -> if (s.weeklyGoal == 5) "puxar, empurrar, pernas e um superior completo" else "puxar, empurrar e pernas"
+        }
+        add(PlanRule("Divisão", "Com ${s.weeklyGoal} dias: $how. Assim cada músculo treina ${if (s.weeklyGoal == 3) "3 vezes" else "cerca de 2 vezes"} na semana, sem passar do que rende num dia só."))
+        add(PlanRule("Volume", vol + if (prio.isNotEmpty()) ", com mais em $prio, o seu foco." else ", divididas por igual."))
         add(PlanRule("Esforço", "Pare cada série com 0 a 3 repetições de reserva: perto da falha, sem precisar chegar nela. O app mostra a reserva certa."))
-        add(PlanRule("Repetições", "6 a 12 nos exercícios pesados e 10 a 20 nos isolados. Todas as faixas fazem crescer quando o esforço é alto."))
+        add(PlanRule("Repetições", "6 a 12 nos exercícios pesados e 10 a 20 nos isolados. De 5 a 30 o músculo cresce igual quando o esforço é alto; essa faixa só cansa menos."))
         add(PlanRule("Progressão", "Fez o topo das repetições em todas as séries? Suba a carga. O app já sugere o peso de cada série."))
-        add(PlanRule("Descanso", "2 a 3 min nos pesados e 1 a 1,5 min nos isolados. O cronômetro já vem no tempo certo."))
-        add(PlanRule("Ciclo", "$acc semanas subindo o esforço e 1 semana de deload, tudo automático."))
+        add(PlanRule("Descanso", "2 a 2,5 min nos pesados e 1,5 min nos isolados. O cronômetro já vem no tempo certo e avisa com som."))
+        add(PlanRule("Ciclo", "$acc semanas subindo o esforço e 1 semana leve para baixar o cansaço sem perder músculo, tudo automático."))
         Nutrition.targets(s, body)?.let { m ->
             val perMeal = proteinPerMeal(m.proteinG, m.weightKg, s.mealsPerDay)
             val pace = weeklyKg(s, body, s.goal)

@@ -105,6 +105,7 @@ object Adaptive {
         val resolve: (String) -> Exercise? = { byId[it] }
         val vShape = settings == null || settings.focus == TrainingFocus.V_SHAPE
         val priority = settings?.focus?.priority ?: vMuscles
+        val targets = Hypertrophy.weeklyTargets(settings ?: Settings())
 
         // ---- Força por exercício e por músculo ----
         val exIds = window.flatMap { w -> w.exercises.map { it.exerciseId } }.distinct()
@@ -140,7 +141,7 @@ object Adaptive {
                 else -> Trend.STALLED
             }
             val weekly = sets3[m] ?: 0.0
-            val target = Hypertrophy.weeklyTargets[m] ?: (6..10)
+            val target = targets[m] ?: (6..10)
             val delta = when (trend) {
                 // Estagnado com volume abaixo do teto: mais estímulo. No teto, o problema é recuperação.
                 Trend.STALLED -> if (weekly < target.last) 1 else -1
@@ -175,7 +176,7 @@ object Adaptive {
         val chest = trends[MuscleGroup.CHEST]
         priority.forEach { m ->
             val t = trends[m] ?: return@forEach
-            val target = Hypertrophy.weeklyTargets[m] ?: return@forEach
+            val target = targets[m] ?: return@forEach
             val behindChest = vShape && chest != null && chest.trend != Trend.UNKNOWN && t.trend != Trend.UNKNOWN && t.pctPerWeek < chest.pctPerWeek - 0.5
             val lowVolume = t.avgWeeklySets < target.first
             if (behindChest || lowVolume) boost[m] = 1.3
@@ -188,8 +189,8 @@ object Adaptive {
         boost.keys.forEach { m ->
             val t = trends.getValue(m)
             insights += Insight(InsightKind.PRIORITY, "${m.label} em prioridade",
-                if (t.avgWeeklySets < (Hypertrophy.weeklyTargets[m]?.first ?: 0))
-                    "Só ${fmtSets(t.avgWeeklySets)} séries por semana, abaixo do mínimo para crescer. O treino do dia vai puxar esse músculo com mais frequência."
+                if (t.avgWeeklySets < (targets[m]?.first ?: 0))
+                    "Só ${fmtSets(t.avgWeeklySets)} séries por semana, abaixo da faixa ideal. O treino do dia vai puxar esse músculo com mais frequência."
                 else "Evoluindo mais devagar que o peito. Para o V ficar largo, ele ganha preferência na escolha do treino.")
         }
         trends.values.filter { it.setDelta > 0 && it.trend == Trend.STALLED }.forEach { t ->

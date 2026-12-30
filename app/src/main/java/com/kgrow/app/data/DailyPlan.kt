@@ -83,15 +83,46 @@ object Recovery {
 }
 
 /** Um bloco do treino: um músculo e uma lista de exercícios preferidos, do melhor para o substituto. */
-private class Slot(val muscle: MuscleGroup, val candidates: List<String>, val core: Boolean = true)
+private class Slot(
+    val muscle: MuscleGroup,
+    val candidates: List<String>,
+    val core: Boolean = true,
+    /** Séries do exercício neste treino; sem valor, usa a prescrição do próprio exercício. */
+    val sets: Int? = null,
+)
+
+/** Como a semana é dividida. Com poucos dias, só o corpo inteiro faz cada músculo treinar 2 a 3 vezes. */
+enum class Split { FULL_BODY, UPPER_LOWER, PUSH_PULL_LEGS }
+
+val Settings.split: Split
+    get() = when {
+        weeklyGoal <= 3 -> Split.FULL_BODY
+        weeklyGoal == 4 -> Split.UPPER_LOWER
+        else -> Split.PUSH_PULL_LEGS
+    }
 
 enum class DayTemplate(val title: String, val subtitle: String, val focus: List<MuscleGroup>) {
     V_PULL("Costas e bíceps", "Largura do V: dorsal, deltoide posterior e bíceps", listOf(MuscleGroup.BACK, MuscleGroup.BICEPS, MuscleGroup.SHOULDERS)),
     V_PUSH("Peito, ombros e tríceps", "Peitoral superior e deltoide lateral para ombros largos", listOf(MuscleGroup.CHEST, MuscleGroup.SHOULDERS, MuscleGroup.TRICEPS)),
     LEGS("Pernas e abdômen", "Base forte e cintura firme", listOf(MuscleGroup.QUADS, MuscleGroup.HAMSTRINGS, MuscleGroup.CALVES, MuscleGroup.ABS)),
     DELTS_ARMS("Ombros e braços", "Especialização em V: deltoides 3D e braços", listOf(MuscleGroup.SHOULDERS, MuscleGroup.BICEPS, MuscleGroup.TRICEPS)),
-    UPPER("Superior em V", "Costas, peito e ombros no mesmo dia", listOf(MuscleGroup.BACK, MuscleGroup.CHEST, MuscleGroup.SHOULDERS)),
+    UPPER("Superior A", "Costas, peito e ombros, com foco em puxada e inclinado", listOf(MuscleGroup.BACK, MuscleGroup.CHEST, MuscleGroup.SHOULDERS)),
     GLUTES_LEGS("Glúteos e posterior", "Glúteos e posterior de coxa com prioridade", listOf(MuscleGroup.GLUTES, MuscleGroup.HAMSTRINGS, MuscleGroup.QUADS)),
+    UPPER_B("Superior B", "Costas, peito e ombros, com foco em remada e deltoide posterior", listOf(MuscleGroup.BACK, MuscleGroup.CHEST, MuscleGroup.SHOULDERS)),
+    LEGS_B("Pernas B", "Posterior, quadríceps e panturrilha por outros ângulos", listOf(MuscleGroup.HAMSTRINGS, MuscleGroup.QUADS, MuscleGroup.CALVES, MuscleGroup.ABS)),
+    FULL_A("Corpo inteiro A", "Agachamento, inclinado e puxada", listOf(MuscleGroup.QUADS, MuscleGroup.CHEST, MuscleGroup.BACK, MuscleGroup.SHOULDERS)),
+    FULL_B("Corpo inteiro B", "Stiff, remada e supino", listOf(MuscleGroup.HAMSTRINGS, MuscleGroup.BACK, MuscleGroup.CHEST, MuscleGroup.SHOULDERS)),
+    FULL_C("Corpo inteiro C", "Leg press, puxada e crucifixo", listOf(MuscleGroup.QUADS, MuscleGroup.BACK, MuscleGroup.CHEST, MuscleGroup.SHOULDERS));
+
+    val fullBody get() = name.startsWith("FULL")
+    val legs get() = this == LEGS || this == LEGS_B || this == GLUTES_LEGS
+
+    /** Treinos do mesmo tipo contam como repetição um do outro (ex.: Pernas A e Pernas B). */
+    val group get() = when {
+        legs -> "LEGS"
+        this == UPPER || this == UPPER_B -> "UPPER"
+        else -> name
+    }
 }
 
 data class PlannedExercise(
@@ -134,70 +165,165 @@ object DailyPlanner {
     private val TRI_OVERHEAD = listOf("overhead_ext_cable", "overhead_ext", "skull_crusher")
     private val TRI_PUSHDOWN = listOf("triceps_pushdown", "triceps_rope", "vbar_pushdown")
     private val INCLINE = listOf("incline_bench_db", "incline_press_machine", "smith_incline", "incline_bench")
+    private val FLAT = listOf("chest_press_machine", "bench_press_db", "bench_press")
+    private val FLY = listOf("cable_crossover", "incline_cable_fly", "pec_deck", "chest_fly_db")
+    private val BI_OTHER = listOf("hammer_curl", "ez_curl", "cable_curl")
+    private val SQUAT = listOf("hack_squat", "squat", "smith_squat", "leg_press")
+    private val HINGE = listOf("rdl", "stiff_bb", "rdl_db")
+    private val LEG_CURL = listOf("leg_curl_seated", "leg_curl_lying")
+    private val CALF = listOf("calf_standing", "calf_leg_press", "donkey_calf", "calf_seated")
+    private val THRUST = listOf("hip_thrust", "glute_bridge_bb", "glute_bridge")
+    private val ABS_LOADED = listOf("cable_crunch", "hanging_leg_raise", "ab_machine")
 
-    private fun slots(t: DayTemplate): List<Slot> = when (t) {
+    /** Séries por músculo numa sessão, contando meia para o músculo secundário: acima disso o ganho extra quase some (Remmert, 2026). */
+    const val SESSION_CAP = 11.0
+
+    private fun slots(t: DayTemplate, focus: TrainingFocus): List<Slot> = when (t) {
+        // Corpo inteiro: as três fichas juntas cobrem todos os padrões, e cada músculo treina em todas
+        DayTemplate.FULL_A -> if (focus == TrainingFocus.GLUTES) listOf(
+            Slot(MuscleGroup.GLUTES, THRUST, sets = 4),
+            Slot(MuscleGroup.QUADS, SQUAT, sets = 3),
+            Slot(MuscleGroup.BACK, VERTICAL, sets = 3),
+            Slot(MuscleGroup.CHEST, INCLINE, sets = 3),
+            Slot(MuscleGroup.HAMSTRINGS, LEG_CURL, sets = 3),
+            Slot(MuscleGroup.SHOULDERS, LATERAL, sets = 3),
+            Slot(MuscleGroup.TRICEPS, TRI_OVERHEAD, sets = 3),
+            Slot(MuscleGroup.CALVES, CALF, sets = 3),
+        ) else listOf(
+            Slot(MuscleGroup.QUADS, SQUAT, sets = 4),
+            Slot(MuscleGroup.CHEST, INCLINE, sets = 3),
+            Slot(MuscleGroup.BACK, VERTICAL, sets = 4),
+            Slot(MuscleGroup.HAMSTRINGS, LEG_CURL, sets = 3),
+            Slot(MuscleGroup.SHOULDERS, LATERAL, sets = 3),
+            Slot(MuscleGroup.TRICEPS, TRI_OVERHEAD, sets = 3),
+            Slot(MuscleGroup.CALVES, CALF, sets = 4),
+            Slot(MuscleGroup.ABS, ABS_LOADED, core = false, sets = 2),
+        )
+        DayTemplate.FULL_B -> if (focus == TrainingFocus.GLUTES) listOf(
+            Slot(MuscleGroup.HAMSTRINGS, HINGE, sets = 3),
+            Slot(MuscleGroup.BACK, ROW, sets = 3),
+            Slot(MuscleGroup.QUADS, listOf("bulgarian_split", "walking_lunge", "lunge", "leg_press"), sets = 3),
+            Slot(MuscleGroup.CHEST, FLAT, sets = 3),
+            Slot(MuscleGroup.GLUTES, listOf("abductor", "glute_kickback"), sets = 3),
+            Slot(MuscleGroup.SHOULDERS, REAR, sets = 3),
+            Slot(MuscleGroup.BICEPS, BI_STRETCH, sets = 3),
+            Slot(MuscleGroup.ABS, ABS_LOADED, sets = 3),
+        ) else listOf(
+            Slot(MuscleGroup.HAMSTRINGS, HINGE, sets = 4),
+            Slot(MuscleGroup.BACK, ROW, sets = 4),
+            Slot(MuscleGroup.CHEST, FLAT, sets = 4),
+            Slot(MuscleGroup.QUADS, listOf("leg_extension", "bulgarian_split", "leg_press"), sets = 3),
+            Slot(MuscleGroup.SHOULDERS, REAR, sets = 3),
+            Slot(MuscleGroup.BICEPS, BI_STRETCH, sets = 3),
+            Slot(MuscleGroup.ABS, ABS_LOADED, sets = 3),
+            Slot(MuscleGroup.SHOULDERS, LATERAL, core = false, sets = 2),
+        )
+        DayTemplate.FULL_C -> if (focus == TrainingFocus.GLUTES) listOf(
+            Slot(MuscleGroup.GLUTES, listOf("glute_bridge_bb", "hip_thrust", "glute_bridge"), sets = 4),
+            Slot(MuscleGroup.QUADS, listOf("leg_press", "smith_squat", "hack_squat"), sets = 4),
+            Slot(MuscleGroup.BACK, listOf("one_arm_pulldown", "lat_pulldown_close", "high_row_machine", "lat_pulldown"), sets = 4),
+            Slot(MuscleGroup.HAMSTRINGS, listOf("leg_curl_lying", "leg_curl_seated"), sets = 3),
+            Slot(MuscleGroup.GLUTES, listOf("glute_kickback", "abductor"), sets = 3),
+            Slot(MuscleGroup.SHOULDERS, LATERAL, sets = 3),
+            Slot(MuscleGroup.CHEST, FLY, sets = 2),
+            Slot(MuscleGroup.CALVES, CALF, sets = 3),
+        ) else listOf(
+            Slot(MuscleGroup.QUADS, listOf("leg_press", "smith_squat", "hack_squat"), sets = 3),
+            Slot(MuscleGroup.BACK, listOf("one_arm_pulldown", "lat_pulldown_close", "high_row_machine", "lat_pulldown"), sets = 3),
+            Slot(MuscleGroup.CHEST, FLY, sets = 3),
+            Slot(MuscleGroup.HAMSTRINGS, listOf("leg_curl_lying", "leg_curl_seated"), sets = 3),
+            Slot(MuscleGroup.SHOULDERS, LATERAL, sets = 4),
+            Slot(MuscleGroup.TRICEPS, TRI_PUSHDOWN, sets = 3),
+            Slot(MuscleGroup.BICEPS, BI_OTHER, sets = 2),
+            Slot(MuscleGroup.CALVES, CALF, sets = 4),
+        )
         DayTemplate.V_PULL -> listOf(
-            Slot(MuscleGroup.BACK, VERTICAL),
-            Slot(MuscleGroup.BACK, ROW),
-            Slot(MuscleGroup.BACK, listOf("pullover_cable", "one_arm_pulldown", "lat_pulldown_close", "high_row_machine")),
-            Slot(MuscleGroup.SHOULDERS, REAR),
-            Slot(MuscleGroup.SHOULDERS, LATERAL),
+            Slot(MuscleGroup.BACK, VERTICAL, sets = 4),
+            Slot(MuscleGroup.BACK, ROW, sets = 3),
+            Slot(MuscleGroup.BACK, listOf("pullover_cable", "one_arm_pulldown", "lat_pulldown_close", "high_row_machine"), sets = 3),
+            Slot(MuscleGroup.SHOULDERS, REAR, sets = 3),
+            Slot(MuscleGroup.SHOULDERS, LATERAL, sets = 3),
             Slot(MuscleGroup.BICEPS, BI_STRETCH),
-            Slot(MuscleGroup.BICEPS, listOf("hammer_curl", "ez_curl", "cable_curl"), core = false),
+            Slot(MuscleGroup.BICEPS, BI_OTHER, core = false, sets = 2),
         )
         DayTemplate.V_PUSH -> listOf(
-            Slot(MuscleGroup.CHEST, INCLINE),
-            Slot(MuscleGroup.CHEST, listOf("chest_press_machine", "bench_press_db", "bench_press")),
+            Slot(MuscleGroup.CHEST, INCLINE, sets = 3),
+            Slot(MuscleGroup.CHEST, FLAT),
             Slot(MuscleGroup.SHOULDERS, LATERAL),
-            Slot(MuscleGroup.CHEST, listOf("cable_crossover", "incline_cable_fly", "pec_deck", "chest_fly_db")),
-            Slot(MuscleGroup.SHOULDERS, listOf("shoulder_press_machine", "ohp_db"), core = false),
+            Slot(MuscleGroup.CHEST, FLY),
+            Slot(MuscleGroup.SHOULDERS, listOf("shoulder_press_machine", "ohp_db"), core = false, sets = 2),
             Slot(MuscleGroup.TRICEPS, TRI_OVERHEAD),
-            Slot(MuscleGroup.TRICEPS, TRI_PUSHDOWN),
+            Slot(MuscleGroup.TRICEPS, TRI_PUSHDOWN, sets = 2),
         )
         DayTemplate.LEGS -> listOf(
-            Slot(MuscleGroup.QUADS, listOf("hack_squat", "squat", "smith_squat", "leg_press")),
-            Slot(MuscleGroup.HAMSTRINGS, listOf("rdl", "stiff_bb", "rdl_db")),
+            Slot(MuscleGroup.QUADS, SQUAT, sets = 4),
+            Slot(MuscleGroup.HAMSTRINGS, LEG_CURL),
             Slot(MuscleGroup.QUADS, listOf("bulgarian_split", "leg_press")),
-            Slot(MuscleGroup.HAMSTRINGS, listOf("leg_curl_seated", "leg_curl_lying")),
-            Slot(MuscleGroup.QUADS, listOf("leg_extension"), core = false),
-            Slot(MuscleGroup.CALVES, listOf("calf_standing", "calf_leg_press", "donkey_calf", "calf_seated")),
-            Slot(MuscleGroup.ABS, listOf("cable_crunch", "hanging_leg_raise", "ab_machine")),
+            Slot(MuscleGroup.HAMSTRINGS, HINGE),
+            Slot(MuscleGroup.CALVES, CALF),
+            Slot(MuscleGroup.QUADS, listOf("leg_extension"), core = false, sets = 2),
+            Slot(MuscleGroup.ABS, ABS_LOADED),
+        )
+        DayTemplate.LEGS_B -> listOf(
+            Slot(MuscleGroup.HAMSTRINGS, HINGE),
+            Slot(MuscleGroup.QUADS, listOf("leg_press", "smith_squat", "hack_squat")),
+            Slot(MuscleGroup.GLUTES, THRUST, core = false),
+            Slot(MuscleGroup.QUADS, listOf("leg_extension", "sissy_squat")),
+            Slot(MuscleGroup.HAMSTRINGS, listOf("leg_curl_lying", "leg_curl_seated")),
+            Slot(MuscleGroup.CALVES, listOf("calf_leg_press", "calf_standing", "calf_seated")),
+            Slot(MuscleGroup.ABS, listOf("hanging_leg_raise", "cable_crunch", "ab_machine")),
         )
         DayTemplate.DELTS_ARMS -> listOf(
             Slot(MuscleGroup.SHOULDERS, LATERAL),
-            Slot(MuscleGroup.SHOULDERS, listOf("shoulder_press_machine", "ohp_db")),
-            Slot(MuscleGroup.SHOULDERS, REAR),
-            Slot(MuscleGroup.SHOULDERS, listOf("incline_lateral", "cable_upright_row", "seated_lateral_raise", "lateral_raise")),
+            Slot(MuscleGroup.SHOULDERS, REAR, sets = 3),
+            Slot(MuscleGroup.SHOULDERS, listOf("shoulder_press_machine", "ohp_db"), sets = 3),
             Slot(MuscleGroup.BICEPS, BI_STRETCH),
             Slot(MuscleGroup.TRICEPS, TRI_OVERHEAD),
-            Slot(MuscleGroup.BICEPS, listOf("hammer_curl", "cable_curl", "ez_curl")),
+            Slot(MuscleGroup.BICEPS, BI_OTHER),
             Slot(MuscleGroup.TRICEPS, TRI_PUSHDOWN),
         )
         DayTemplate.GLUTES_LEGS -> listOf(
-            Slot(MuscleGroup.GLUTES, listOf("hip_thrust", "glute_bridge_bb", "glute_bridge")),
+            Slot(MuscleGroup.GLUTES, THRUST, sets = 4),
             Slot(MuscleGroup.HAMSTRINGS, listOf("rdl", "rdl_db", "stiff_bb")),
             Slot(MuscleGroup.QUADS, listOf("bulgarian_split", "walking_lunge", "lunge", "leg_press")),
             Slot(MuscleGroup.GLUTES, listOf("abductor", "glute_kickback")),
-            Slot(MuscleGroup.HAMSTRINGS, listOf("leg_curl_seated", "leg_curl_lying")),
-            Slot(MuscleGroup.GLUTES, listOf("cable_pull_through", "glute_kickback", "back_extension"), core = false),
+            Slot(MuscleGroup.HAMSTRINGS, LEG_CURL),
+            Slot(MuscleGroup.CALVES, CALF, sets = 3),
             Slot(MuscleGroup.ABS, listOf("cable_crunch", "ab_machine"), core = false),
         )
         DayTemplate.UPPER -> listOf(
-            Slot(MuscleGroup.BACK, VERTICAL),
-            Slot(MuscleGroup.CHEST, INCLINE),
-            Slot(MuscleGroup.BACK, ROW),
-            Slot(MuscleGroup.SHOULDERS, LATERAL),
-            Slot(MuscleGroup.CHEST, listOf("chest_press_machine", "cable_crossover", "bench_press_db"), core = false),
-            Slot(MuscleGroup.SHOULDERS, REAR),
-            Slot(MuscleGroup.BICEPS, BI_STRETCH, core = false),
-            Slot(MuscleGroup.TRICEPS, TRI_OVERHEAD, core = false),
+            Slot(MuscleGroup.BACK, VERTICAL, sets = 4),
+            Slot(MuscleGroup.CHEST, INCLINE, sets = 3),
+            Slot(MuscleGroup.BACK, ROW, sets = 3),
+            Slot(MuscleGroup.CHEST, FLAT, sets = 3),
+            Slot(MuscleGroup.SHOULDERS, LATERAL, sets = 4),
+            Slot(MuscleGroup.TRICEPS, TRI_OVERHEAD, sets = 3),
+            Slot(MuscleGroup.BICEPS, BI_STRETCH, sets = 3),
+        )
+        DayTemplate.UPPER_B -> listOf(
+            Slot(MuscleGroup.BACK, ROW, sets = 4),
+            Slot(MuscleGroup.CHEST, FLAT, sets = 3),
+            Slot(MuscleGroup.BACK, listOf("one_arm_pulldown", "lat_pulldown_close", "high_row_machine", "lat_pulldown"), sets = 3),
+            Slot(MuscleGroup.CHEST, FLY, sets = 3),
+            Slot(MuscleGroup.SHOULDERS, REAR, sets = 3),
+            Slot(MuscleGroup.SHOULDERS, LATERAL, sets = 3),
+            Slot(MuscleGroup.BICEPS, BI_OTHER, sets = 3),
+            Slot(MuscleGroup.TRICEPS, TRI_PUSHDOWN, sets = 3),
         )
     }
 
     /** Exercícios do mesmo padrão de movimento (ex.: todas as puxadas verticais), usados nas trocas. */
     fun family(id: String): List<String> =
-        DayTemplate.entries.flatMap { slots(it) }.filter { id in it.candidates }.flatMap { it.candidates }.distinct()
+        TrainingFocus.entries.flatMap { f -> DayTemplate.entries.flatMap { slots(it, f) } }.filter { id in it.candidates }.flatMap { it.candidates }.distinct()
 
+    /** Treinos que fazem sentido para a meta de dias: com até 3 dias, só o corpo inteiro treina cada músculo 2 a 3 vezes. */
+    private fun templatesFor(s: Settings): List<DayTemplate> = when (s.split) {
+        Split.FULL_BODY -> listOf(DayTemplate.FULL_A, DayTemplate.FULL_B, DayTemplate.FULL_C)
+        Split.UPPER_LOWER -> listOf(DayTemplate.UPPER, DayTemplate.LEGS, DayTemplate.UPPER_B, if (s.focus == TrainingFocus.GLUTES) DayTemplate.GLUTES_LEGS else DayTemplate.LEGS_B)
+        Split.PUSH_PULL_LEGS -> listOf(DayTemplate.V_PULL, DayTemplate.V_PUSH, DayTemplate.LEGS, if (s.focus == TrainingFocus.GLUTES) DayTemplate.GLUTES_LEGS else DayTemplate.LEGS_B) +
+            // Com 5 dias o superior completo fecha a segunda vez de cada músculo; com 6, os três treinos já se repetem
+            if (s.weeklyGoal == 5) listOf(DayTemplate.UPPER) else emptyList()
+    }
 
     /** Planos para hoje, do mais indicado para o menos indicado. */
     fun plans(
@@ -216,28 +342,21 @@ object DailyPlanner {
         val adapt = adaptation ?: Adaptive.analyze(workouts, byId, body, now, settings)
         val recovery = Recovery.compute(workouts, resolve, now, settings.recoveryFactor())
         val cycle = Periodization.current(workouts, settings, now)
+        val targets = Hypertrophy.weeklyTargets(settings)
         val since = now - 7L * 24 * 3600 * 1000
         val weekSets = muscleSets(workouts.filter { it.startedAt >= since }, resolve)
-        val lastTemplate = workouts.maxByOrNull { it.startedAt }?.routineId?.removePrefix("auto:")
+        val lastTemplates = workouts.sortedByDescending { it.startedAt }.take(5).mapNotNull { it.routineId?.removePrefix("auto:") }
+        val lastGroups = lastTemplates.map { n -> DayTemplate.entries.firstOrNull { it.name == n }?.group ?: n }
         val trainedToday = workouts.any { it.startedAt.toLocalDate() == now.toLocalDate() }
         val used = workouts.sortedByDescending { it.startedAt }.flatMap { w -> w.exercises.map { it.exerciseId } }.distinct()
 
-        val templates = DayTemplate.entries.filter { t ->
-            // Com poucos dias na semana, o treino de superior completo rende mais.
-            (t != DayTemplate.UPPER || settings.weeklyGoal <= 3 || workouts.none { it.startedAt >= since }) &&
-                when (settings.focus) {
-                    TrainingFocus.V_SHAPE -> t != DayTemplate.GLUTES_LEGS
-                    TrainingFocus.GLUTES -> t != DayTemplate.DELTS_ARMS
-                    TrainingFocus.BALANCED -> t != DayTemplate.DELTS_ARMS && t != DayTemplate.GLUTES_LEGS
-                }
-        }
-        return templates.map { t ->
-            val main = slots(t).filter { it.core }.map { it.muscle }.distinct()
+        return templatesFor(settings).map { t ->
+            val main = slots(t, settings.focus).filter { it.core }.map { it.muscle }.distinct()
             var score = 0.0
             var wsum = 0.0
             main.forEach { m ->
                 val r = recovery[m]?.percent?.toDouble() ?: 1.0
-                val target = Hypertrophy.weeklyTargets[m] ?: (6..10)
+                val target = targets[m] ?: (6..10)
                 val mid = (target.first + target.last) / 2.0
                 val need = ((mid - (weekSets[m] ?: 0.0)) / mid).coerceIn(0.15, 1.0)
                 val readiness = if (r < 0.5) r * 0.3 else r
@@ -246,8 +365,11 @@ object DailyPlanner {
                 wsum += settings.muscleWeight(m)
             }
             score /= wsum
-            if (t.name == lastTemplate) score *= 0.55
-            if (t == DayTemplate.DELTS_ARMS) score *= 0.9
+            // Alterna os treinos: repetir o tipo do último é o pior caso; o penúltimo, só se nada melhor aparecer
+            score *= when (lastGroups.indexOf(t.group)) { 0 -> 0.55; 1 -> if (settings.split == Split.UPPER_LOWER) 1.0 else 0.8; else -> 1.0 }
+            if (settings.split == Split.UPPER_LOWER && lastTemplates.getOrNull(1) == t.name) score *= 0.8
+            // A ficha feita há mais tempo ganha a vez, para a semana passar por todas elas
+            score *= when (lastTemplates.indexOf(t.name)) { -1 -> 1.0; 4 -> 0.97; 3 -> 0.92; else -> 0.85 }
             build(t, recovery, weekSets, byId, used, workouts, settings, score, adapt, body, checkIn, cycle)
         }.sortedByDescending { it.score }.let { list ->
             val best = list.firstOrNull() ?: return@let list
@@ -257,18 +379,18 @@ object DailyPlanner {
             val reason = when {
                 trainedToday -> "Você já treinou hoje. Descansar também faz crescer."
                 veryLow -> "Pelo seu check-in, hoje o corpo pede descanso. Se treinar, o volume já vem reduzido."
-                checkIn?.readiness == Readiness.LOW -> "Dia leve pelo check-in: uma série a menos por exercício. " + reasonFor(best.template, recovery, weekSets)
-                checkIn?.readiness == Readiness.HIGH -> "Dia forte pelo check-in: bom dia para recordes. " + reasonFor(best.template, recovery, weekSets)
+                checkIn?.readiness == Readiness.LOW -> "Dia leve pelo check-in: uma série a menos por exercício. " + reasonFor(best.template, recovery, weekSets, targets)
+                checkIn?.readiness == Readiness.HIGH -> "Dia forte pelo check-in: bom dia para recordes. " + reasonFor(best.template, recovery, weekSets, targets)
                 avgReady < 0.6 -> "Seus músculos ainda estão se recuperando. Um dia de descanso agora rende mais amanhã."
-                else -> reasonFor(best.template, recovery, weekSets)
+                else -> reasonFor(best.template, recovery, weekSets, targets)
             }
-            listOf(best.copy(restRecommended = rest, reason = reason)) + list.drop(1).map { it.copy(reason = reasonFor(it.template, recovery, weekSets)) }
+            listOf(best.copy(restRecommended = rest, reason = reason)) + list.drop(1).map { it.copy(reason = reasonFor(it.template, recovery, weekSets, targets)) }
         }
     }
 
-    private fun reasonFor(t: DayTemplate, rec: Map<MuscleGroup, MuscleRecovery>, week: Map<MuscleGroup, Double>): String {
+    private fun reasonFor(t: DayTemplate, rec: Map<MuscleGroup, MuscleRecovery>, week: Map<MuscleGroup, Double>, targets: Map<MuscleGroup, IntRange>): String {
         val ready = t.focus.filter { (rec[it]?.percent ?: 1f) >= 0.95f }
-        val behind = t.focus.filter { m -> (week[m] ?: 0.0) < (Hypertrophy.weeklyTargets[m]?.first ?: 0) }
+        val behind = t.focus.filter { m -> (week[m] ?: 0.0) < (targets[m]?.first ?: 0) }
         val parts = mutableListOf<String>()
         if (ready.isNotEmpty()) parts += ready.joinToString(", ") { it.label.lowercase() }.replaceFirstChar { it.uppercase() } + if (ready.size == 1) " recuperado" else " recuperados"
         if (behind.isNotEmpty()) parts += "abaixo da meta semanal: " + behind.joinToString(", ") { it.label.lowercase() }
@@ -294,7 +416,10 @@ object DailyPlanner {
         val coreFlags = mutableListOf<Boolean>()
         val seenMuscles = mutableSetOf<MuscleGroup>()
         val out = mutableListOf<PlannedExercise>()
-        slots(t).forEach { slot ->
+        val targets = Hypertrophy.weeklyTargets(settings)
+        /** Séries de cada músculo já postas neste treino; o secundário conta meia. */
+        val session = mutableMapOf<MuscleGroup, Double>()
+        slots(t, settings.focus).forEach { slot ->
             val r = rec[slot.muscle]?.percent ?: 1f
             if (r < 0.5f && !slot.core) return@forEach
             if (!slot.core && settings.experience == Experience.BEGINNER) return@forEach
@@ -326,8 +451,8 @@ object DailyPlanner {
             val ex = byId.getValue(finalId)
             val base = Hypertrophy.prescription(ex) ?: return@forEach
             val p = if (cycle != null && !adapt.deload) base.copy(rir = Periodization.shiftRir(base.rir, cycle.rirOffset)) else base
-            val target = Hypertrophy.weeklyTargets[slot.muscle]
-            var sets = p.sets
+            val target = targets[slot.muscle]
+            var sets = slot.sets ?: p.sets
             var reduced = false
             if (r < 0.8f) { sets = (sets - 1).coerceAtLeast(2); reduced = true }
             if (target != null && (week[slot.muscle] ?: 0.0) > target.last) { sets = (sets - 1).coerceAtLeast(2); reduced = true }
@@ -336,14 +461,26 @@ object DailyPlanner {
             val light = checkIn?.readiness.let { it == Readiness.LOW || it == Readiness.VERY_LOW }
             if (light && !adapt.deload) sets = (sets - 1).coerceAtLeast(2)
             if (!adapt.deload) when (settings.experience) {
-                Experience.BEGINNER -> sets = (sets - 1).coerceAtLeast(2)
+                // No corpo inteiro o volume por treino já é baixo: cortar deixaria o iniciante abaixo do mínimo da semana
+                Experience.BEGINNER -> sets = if (t.fullBody) sets.coerceAtMost(3) else (sets - 1).coerceAtLeast(2)
                 Experience.ADVANCED -> if (slot.muscle in settings.focus.priority && slot.muscle !in seenMuscles) sets++
                 Experience.INTERMEDIATE -> {}
             }
             val ramp = cycle != null && cycle.extraSets > 0 && !adapt.deload && !light &&
                 slot.muscle in settings.focus.priority && slot.muscle !in seenMuscles && sets < 5
             if (ramp) sets += cycle!!.extraSets
+            // Teto da semana: a série que passaria da faixa quase não rende e ainda atrapalha a recuperação
+            if (target != null && !adapt.deload) {
+                val over = (week[slot.muscle] ?: 0.0) + (session[slot.muscle] ?: 0.0) + sets - target.last
+                if (over > 0 && sets > 2) sets = (sets - kotlin.math.ceil(over).toInt()).coerceAtLeast(2)
+            }
+            // Teto da sessão: o que passar dele rende mais em outro dia da semana
+            val room = (SESSION_CAP - (session[slot.muscle] ?: 0.0)).toInt()
+            if (sets > room && room < 2) return@forEach
+            sets = sets.coerceAtMost(room)
             seenMuscles += slot.muscle
+            session[slot.muscle] = (session[slot.muscle] ?: 0.0) + sets
+            ex.secondary.forEach { m -> session[m] = (session[m] ?: 0.0) + sets * 0.5 }
             val tag = when {
                 adapt.deload -> "deload"
                 ramp && sets > before -> "+${sets - before} série · ciclo"
@@ -377,14 +514,17 @@ object DailyPlanner {
         }
         fun secs(pe: PlannedExercise) = pe.sets * (45 + pe.prescription.restSec) + pe.warmups * 90
         val limit = settings.sessionMinutes * 60 - 5 * 60
-        while (out.sumOf { secs(it) } > limit && out.size > 3) {
-            val i = coreFlags.lastIndexOf(false).takeIf { it >= 0 } ?: out.lastIndex
-            out.removeAt(i); coreFlags.removeAt(i)
+        fun over() = out.sumOf { secs(it) } > limit
+        // Pouco tempo: primeiro saem os exercícios extras, depois uma série dos exercícios do fim (2 séries ainda
+        // fazem crescer) e só então um exercício inteiro. Assim nenhum músculo fica de fora à toa.
+        while (over() && out.size > 3 && coreFlags.any { !it }) { val i = coreFlags.lastIndexOf(false); out.removeAt(i); coreFlags.removeAt(i) }
+        while (over()) {
+            val most = out.maxOf { it.sets }
+            if (most <= 2) break
+            val i = out.indices.last { out[it].sets == most }
+            out[i] = out[i].copy(sets = most - 1)
         }
-        while (out.sumOf { secs(it) } > limit) {
-            val i = out.indices.lastOrNull { out[it].sets > 2 } ?: break
-            out[i] = out[i].copy(sets = out[i].sets - 1)
-        }
+        while (over() && out.size > 3) { out.removeAt(out.lastIndex); coreFlags.removeAt(coreFlags.lastIndex) }
         val working = out.sumOf { it.sets }
         val seconds = out.sumOf { pe -> pe.sets * (45 + pe.prescription.restSec) + pe.warmups * 90 } + 5 * 60
         return DailyPlan(t, out, (seconds / 60.0).roundToInt(), working, score, false, t.subtitle, adapt, checkIn?.readiness, cycle)
@@ -413,16 +553,16 @@ object DailyPlanner {
 
     private fun roundHalf(kg: Double) = (kg / 2.5).roundToInt() * 2.5
 
-    /** Rotinas fixas equivalentes aos treinos do dia, para quem prefere seguir uma divisão. */
-    fun starterRoutines(): List<Routine> = listOf(DayTemplate.V_PULL, DayTemplate.V_PUSH, DayTemplate.LEGS, DayTemplate.DELTS_ARMS)
+    /** Rotinas fixas para quem prefere seguir uma divisão: superior e inferior, cada músculo 2 vezes por semana. */
+    fun starterRoutines(): List<Routine> = listOf(DayTemplate.UPPER, DayTemplate.LEGS, DayTemplate.UPPER_B, DayTemplate.LEGS_B)
         .mapIndexed { i, t ->
             Routine(
                 name = "V · ${t.title}", folder = "Shape em V", colorIndex = i,
                 notes = t.subtitle,
-                exercises = slots(t).mapNotNull { slot ->
+                exercises = slots(t, TrainingFocus.V_SHAPE).mapNotNull { slot ->
                     val ex = ExerciseLibrary.get(slot.candidates.first()) ?: return@mapNotNull null
                     val p = Hypertrophy.prescription(ex) ?: return@mapNotNull null
-                    RoutineExercise(ex.id, List(p.sets) { PlannedSet() }, restSeconds = p.restSec, repRange = "${p.repsLow}-${p.repsHigh}")
+                    RoutineExercise(ex.id, List(slot.sets ?: p.sets) { PlannedSet() }, restSeconds = p.restSec, repRange = "${p.repsLow}-${p.repsHigh}")
                 },
             )
         }

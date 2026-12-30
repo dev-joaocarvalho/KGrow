@@ -123,7 +123,7 @@ object WeekPlanner {
             val options = DailyPlanner.plans(simulated, all, settings, at, body, adapt, checkIn.takeIf { i == 0 })
             // Hoje segue o cartão do treino do dia; nos outros dias alterna o foco da semana
             val best = if (i == 0) options.firstOrNull()
-            else options.firstOrNull { it.template !in usedTemplates.takeLast(2) && it.template !in usedTemplates.takeLast(3).filter { t -> t == DayTemplate.LEGS } }
+            else options.firstOrNull { it.template !in usedTemplates.takeLast(2) && it.template !in usedTemplates.takeLast(3).filter { t -> t.legs && settings.split == Split.UPPER_LOWER } }
                 ?: options.firstOrNull()
             val ready = best != null && best.template.focus.map { m -> readiness(simulated, all, m, at, settings.recoveryFactor()) }.average() >= 0.75
             val mustTrain = needed >= daysLeft && needed > 0

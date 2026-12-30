@@ -185,10 +185,11 @@ object Coach {
         val end = w.endedAt ?: w.startedAt
         val week = muscleSets(workouts.filter { it.startedAt in (end - 7L * 86_400_000)..end }, resolve)
         val trained = w.exercises.mapNotNull { resolve(it.exerciseId)?.muscle }.distinct()
-        val hit = trained.filter { m -> Hypertrophy.weeklyTargets[m]?.let { (week[m] ?: 0.0) >= it.first } == true }
+        val targets = Hypertrophy.weeklyTargets(s)
+        val hit = trained.filter { m -> targets[m]?.let { (week[m] ?: 0.0) >= it.first } == true }
         if (hit.isNotEmpty()) items += ReviewItem(
             ReviewKind.UP, "Meta semanal batida",
-            hit.joinToString(", ") { it.label.lowercase() }.replaceFirstChar { it.uppercase() } + " já têm o volume mínimo da semana para crescer.",
+            hit.joinToString(", ") { it.label.lowercase() }.replaceFirstChar { it.uppercase() } + " já chegaram na faixa ideal de séries da semana.",
         )
 
         // Quando os músculos voltam

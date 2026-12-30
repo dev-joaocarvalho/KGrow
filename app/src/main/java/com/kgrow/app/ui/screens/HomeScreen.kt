@@ -174,7 +174,7 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
                         Icon(Icons.Default.KeyboardArrowDown, null, Modifier.graphicsLayer { rotationZ = rot })
                     }
                     if (open) Column(verticalArrangement = Arrangement.spacedBy(sp.gap)) {
-                        if (settings.homeShowMuscles) WeeklyVolumeCard(workouts, { vm.exercise(it, data) }) { nav.open(Routes.HYPERTROPHY) }
+                        if (settings.homeShowMuscles) WeeklyVolumeCard(workouts, settings, { vm.exercise(it, data) }) { nav.open(Routes.HYPERTROPHY) }
                         if (settings.homeShowWeekChart) {
                             val weeks = remember(workouts, weekStart) {
                                 (7 downTo 0).map { i ->

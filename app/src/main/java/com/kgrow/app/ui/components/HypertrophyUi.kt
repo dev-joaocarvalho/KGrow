@@ -153,10 +153,12 @@ fun CoachStrip(
     rirAdjust: (String) -> String = { it },
     /** Treino de deload: a sugestão segura a carga em vez de pedir recorde. */
     deload: Boolean = false,
+    /** Séries de trabalho deste treino, que o plano ajusta pelo volume da semana. */
+    sets: Int = 0,
     onApply: (Double?, Int?) -> Unit,
 ) {
     val base = remember(ex.id) { Hypertrophy.prescription(ex) } ?: return
-    val p = base.copy(rir = rirAdjust(base.rir))
+    val p = base.copy(rir = rirAdjust(base.rir), sets = if (sets > 0) sets else base.sets)
     val next = remember(ex.id, workouts, deload) {
         if (deload) Hypertrophy.deloadLoad(ex, workouts, settings) else Hypertrophy.nextLoad(ex, workouts, settings)
     }
@@ -222,25 +224,26 @@ fun VolumeTargetBar(muscle: MuscleGroup, done: Double, target: IntRange, delay: 
 
 /** Séries duras por músculo nos últimos 7 dias comparadas com a meta para naturais. */
 @Composable
-fun WeeklyVolumeCard(workouts: List<Workout>, resolve: (String) -> Exercise?, onClick: (() -> Unit)? = null) {
+fun WeeklyVolumeCard(workouts: List<Workout>, settings: Settings, resolve: (String) -> Exercise?, onClick: (() -> Unit)? = null) {
+    val targets = Hypertrophy.weeklyTargets(settings)
     val done = remember(workouts) {
         val since = System.currentTimeMillis() - 7L * 24 * 3600 * 1000
         muscleSets(workouts.filter { it.startedAt >= since }, resolve)
     }
-    val ideal = Hypertrophy.weeklyTargets.count { (m, r) -> Hypertrophy.weeklyStatus(done[m] ?: 0.0, r) == "ideal" }
+    val ideal = targets.count { (m, r) -> Hypertrophy.weeklyStatus(done[m] ?: 0.0, r) == "ideal" }
     AppCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Volume para hipertrofia · 7 dias", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "$ideal de ${Hypertrophy.weeklyTargets.size} músculos na faixa ideal",
+                    "$ideal de ${targets.size} músculos na faixa ideal",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            VBadge()
+            if (settings.focus == TrainingFocus.V_SHAPE) VBadge()
         }
         Spacer(Modifier.height(10.dp))
-        Hypertrophy.weeklyTargets.entries.forEachIndexed { i, (m, r) -> VolumeTargetBar(m, done[m] ?: 0.0, r, delay = 40 * i) }
+        targets.entries.forEachIndexed { i, (m, r) -> VolumeTargetBar(m, done[m] ?: 0.0, r, delay = 40 * i) }
         Spacer(Modifier.height(6.dp))
         Text(
             "Séries duras (0–3 de reserva). Exercício secundário conta meia série.",

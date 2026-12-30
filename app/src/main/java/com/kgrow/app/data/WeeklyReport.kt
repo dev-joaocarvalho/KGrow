@@ -55,15 +55,16 @@ object WeeklyReporter {
         }
 
         // ---- Volume por músculo prioritário ----
-        val priority = s.focus.priority.filter { it in Hypertrophy.weeklyTargets }
-        val under = priority.filter { (sets[it] ?: 0.0) < Hypertrophy.weeklyTargets.getValue(it).first }
-        val over = Recovery.tracked.filter { m -> Hypertrophy.weeklyTargets[m]?.let { (sets[m] ?: 0.0) > it.last + 2 } == true }
+        val targets = Hypertrophy.weeklyTargets(s)
+        val priority = s.focus.priority.filter { it in targets }
+        val under = priority.filter { (sets[it] ?: 0.0) < targets.getValue(it).first }
+        val over = Recovery.tracked.filter { m -> targets[m]?.let { (sets[m] ?: 0.0) > it.last + 2 } == true }
         if (week.isNotEmpty()) {
             if (under.isNotEmpty()) {
                 val m = under.first()
-                val t = Hypertrophy.weeklyTargets.getValue(m)
+                val t = targets.getValue(m)
                 actions += ReportAction(ReportTone.WARN, "${under.joinToString(", ") { it.label }} abaixo do volume",
-                    "${m.label} fez ${Hypertrophy.roundSets(sets[m] ?: 0.0).fmt()} séries; o mínimo para crescer é ${t.first}. O treino do dia vai priorizar ${if (under.size > 1) "esses músculos" else "esse músculo"}.")
+                    "${m.label} fez ${Hypertrophy.roundSets(sets[m] ?: 0.0).fmt()} séries; a faixa ideal começa em ${t.first}. O treino do dia vai priorizar ${if (under.size > 1) "esses músculos" else "esse músculo"}.")
             } else if (priority.isNotEmpty()) {
                 actions += ReportAction(ReportTone.GOOD, "Volume certo nos músculos do seu foco",
                     priority.joinToString(", ") { it.label.lowercase() }.replaceFirstChar { it.uppercase() } + " dentro da faixa ideal de séries.")

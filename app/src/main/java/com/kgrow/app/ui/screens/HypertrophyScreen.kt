@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -76,9 +77,9 @@ fun HypertrophyScreen(vm: AppViewModel, nav: NavHostController) {
             if (data.workouts.isNotEmpty()) item(key = "report") { WeeklyReportCard(report) }
             item(key = "cycle") { CycleCard(cycle) }
             item(key = "plan") { PlanRulesCard(rules, "SEU PLANO", "Regras para crescer com ${settings.weeklyGoal} treinos de ${settings.sessionMinutes} min em ${settings.goal.label.lowercase()}.") }
-            item(key = "hero") { HeroCard() }
+            item(key = "hero") { HeroCard(settings) }
             item(key = "trends") { TrendsCard(adaptation) }
-            item(key = "volume") { WeeklyVolumeCard(data.workouts, { vm.exercise(it, data) }) }
+            item(key = "volume") { WeeklyVolumeCard(data.workouts, settings, { vm.exercise(it, data) }) }
             item(key = "rank_title") { SectionTitle("Melhores exercícios por músculo") }
             item(key = "chips") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -93,7 +94,7 @@ fun HypertrophyScreen(vm: AppViewModel, nav: NavHostController) {
             }
             item(key = "rank_hint_$muscle") {
                 Text(
-                    muscleHint(muscle),
+                    muscleHint(muscle) + (Hypertrophy.weeklyTargets(settings)[muscle]?.let { " Sua meta: ${it.first} a ${it.last} séries por semana." } ?: ""),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.cascadeIn(),
                 )
@@ -106,11 +107,13 @@ fun HypertrophyScreen(vm: AppViewModel, nav: NavHostController) {
                     Text(if (showAll) "Mostrar só o top 10" else "Ver todos os ${ranking.size}")
                 }
             }
-            item(key = "pr_title") { SectionTitle("Princípios para naturais") }
+            item(key = "pr_title") { SectionTitle("O que a ciência diz") }
+            item(key = "reps") { RepRangeCard() }
             items(Hypertrophy.principles, key = { "p_" + it.first }) { (title, body) -> PrincipleCard(title, body) }
+            item(key = "studies") { StudiesCard() }
             item(key = "foot") {
                 Text(
-                    "Baseado nas revisões atuais sobre volume, proximidade da falha, faixa de repetições, descanso e treino em alongamento. Ajuste de acordo com sua recuperação.",
+                    "Os números são médias de grupos: use como ponto de partida e deixe o app ajustar pelos seus resultados.",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
@@ -120,8 +123,13 @@ fun HypertrophyScreen(vm: AppViewModel, nav: NavHostController) {
 }
 
 @Composable
-private fun HeroCard() {
+private fun HeroCard(settings: Settings) {
     val primary = MaterialTheme.colorScheme.primary
+    val focus = when (settings.focus) {
+        TrainingFocus.V_SHAPE -> "Para o V, o volume extra vai para dorsal (largura) e deltoide lateral e posterior (ombros largos), com cintura firme."
+        TrainingFocus.GLUTES -> "No seu foco, o volume extra vai para glúteos e posterior de coxa, com o resto do corpo na faixa que faz crescer."
+        TrainingFocus.BALANCED -> "No seu foco, o volume é dividido por igual, com todos os músculos na faixa que faz crescer."
+    }
     AppCard(padding = 0.dp) {
         Column(
             Modifier.fillMaxWidth()
@@ -131,20 +139,85 @@ private fun HeroCard() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.AutoAwesome, null, tint = primary)
                 Spacer(Modifier.width(8.dp))
-                Text("Configurado para natural + shape em V", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Configurado para natural", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "Sem anabolizantes, o crescimento depende de volume bem distribuído, séries perto da falha e progressão de carga constante. " +
-                    "Para o V, o foco extra vai para dorsal (largura) e deltoide lateral e posterior (ombros largos), com cintura firme.",
+                "Sem anabolizantes, o crescimento depende de volume bem distribuído, séries perto da falha e progressão de carga constante. $focus",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill("10–20 séries/semana")
+                Pill(if (settings.experience == Experience.BEGINNER) "7–15 séries/semana" else "10–20 séries/semana")
                 Pill("0–3 RIR")
-                Pill("2× por semana")
+                Pill("até 11 por treino")
             }
+        }
+    }
+}
+
+/** Resposta visual para a dúvida mais comum: 6, 12 ou 20 repetições crescem igual perto da falha. */
+@Composable
+private fun RepRangeCard() {
+    val primary = MaterialTheme.colorScheme.primary
+    val rows = listOf(
+        Triple("5 a 8", 1f, "igual"),
+        Triple("9 a 15", 1f, "igual"),
+        Triple("16 a 30", 1f, "igual"),
+        Triple("mais de 40", 0.5f, "metade"),
+    )
+    AppCard {
+        Text("6, 12 ou 20 repetições?", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Crescem igual, se a série terminar perto da falha.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(14.dp))
+        rows.forEach { (label, share, result) ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(80.dp))
+                Box(Modifier.weight(1f).height(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+                    Box(Modifier.fillMaxWidth(share).fillMaxHeight().clip(CircleShape).background(if (share == 1f) primary else primary.copy(alpha = 0.4f)))
+                }
+                Text(
+                    result, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End, modifier = Modifier.width(64.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Lopez, 2021 (28 estudos) e Lasevicius, 2018. O app usa 6 a 12 nos pesados e 10 a 20 nos isolados por conforto, não porque cresça mais.",
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Estudos por trás das regras; tocar abre a página do artigo. */
+@Composable
+private fun StudiesCard() {
+    val uri = LocalUriHandler.current
+    var open by rememberSaveable { mutableStateOf(false) }
+    val shown = if (open) Hypertrophy.studies else Hypertrophy.studies.take(4)
+    AppCard {
+        Text("Estudos", style = MaterialTheme.typography.titleMedium)
+        Text("Toque para abrir o artigo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(4.dp))
+        shown.forEach { s ->
+            Row(
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClickLabel = "Abrir estudo") { runCatching { uri.openUri(s.url) } }.padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(s.topic, style = MaterialTheme.typography.titleSmall)
+                    Text(s.finding, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(s.source, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp))
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        TextButton(onClick = { open = !open }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (open) "Mostrar menos" else "Ver os ${Hypertrophy.studies.size} estudos")
         }
     }
 }
@@ -195,15 +268,15 @@ private fun PrincipleCard(title: String, body: String) {
 }
 
 private fun muscleHint(m: MuscleGroup) = when (m) {
-    MuscleGroup.BACK -> "Prioridade do V: puxadas verticais para largura e remadas apoiadas para espessura. Meta 14–20 séries por semana."
+    MuscleGroup.BACK -> "Prioridade do V: puxadas verticais para largura e remadas apoiadas para espessura."
     MuscleGroup.SHOULDERS -> "Prioridade do V: elevação lateral em todo treino de ombro e deltoide posterior. O anterior já trabalha nos supinos."
     MuscleGroup.CHEST -> "Inclinados primeiro: peitoral superior cheio deixa o tronco mais largo em cima."
-    MuscleGroup.BICEPS -> "Rosca inclinada e Scott alongam o bíceps sob carga; martelo engrossa o braço."
+    MuscleGroup.BICEPS -> "A rosca inclinada cresce mais o bíceps e a Scott, o braquial. Use as duas; martelo completa o antebraço."
     MuscleGroup.TRICEPS -> "A cabeça longa é a maior parte do tríceps e cresce mais em exercícios acima da cabeça."
     MuscleGroup.QUADS -> "Agachamentos profundos e hack. Pernas proporcionais completam o físico em V."
     MuscleGroup.HAMSTRINGS -> "Stiff e flexora sentada, que alongam o posterior, rendem mais."
-    MuscleGroup.GLUTES -> "Já recebem muito estímulo de agachamentos e stiff."
-    MuscleGroup.CALVES -> "Pausa de 1–2 s no alongamento e repetições controladas."
+    MuscleGroup.GLUTES -> "Elevação pélvica e agachamento profundo crescem o glúteo por igual; o stiff completa."
+    MuscleGroup.CALVES -> "Em pé cresce bem mais do que sentado. Desça até alongar e controle a repetição."
     MuscleGroup.ABS -> "Carga progressiva no reto abdominal; evite carga pesada nos oblíquos para manter a cintura fina."
     MuscleGroup.TRAPS -> "Pouco volume direto: o trapézio já trabalha nas remadas e excesso estreita visualmente os ombros."
     else -> ""

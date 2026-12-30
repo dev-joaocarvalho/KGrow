@@ -17,6 +17,11 @@ data class Prescription(
     val repsLabel get() = "$repsLow–$repsHigh"
 }
 
+/** Um estudo por trás de uma regra do app, com o achado em uma frase. */
+data class Study(val topic: String, val source: String, val finding: String, val doi: String) {
+    val url get() = "https://doi.org/$doi"
+}
+
 /** Sugestão para a próxima vez que o exercício for feito. */
 data class LoadSuggestion(
     val weightKg: Double?,
@@ -37,7 +42,7 @@ object Hypertrophy {
 
     private fun r(score: Int, why: String, v: Boolean = false, avoid: Boolean = false) = HyperRating(score, why, v, avoid)
 
-    private val stretch = "Carga com o músculo alongado, um dos maiores estímulos de crescimento."
+    private val stretch = "Carrega o músculo alongado, o que ajuda no crescimento."
     private val stable = "Estável, permite chegar perto da falha com segurança."
 
     private val ratings: Map<String, HyperRating> = mapOf(
@@ -110,8 +115,8 @@ object Hypertrophy {
         "shrug_bb" to r(3, "Trapézio superior. Excesso pode estreitar visualmente os ombros."),
         "machine_shrug" to r(3, "Trapézio superior com estabilidade."),
         // Bíceps
-        "incline_curl" to r(5, "Bíceps no alongamento máximo. $stretch"),
-        "preacher_curl" to r(5, "Carga com o bíceps alongado e sem roubo."),
+        "incline_curl" to r(5, "A que mais cresce o bíceps em si. Junto com a Scott cobre o braço todo."),
+        "preacher_curl" to r(5, "Sem roubo; cresce mais o braquial, que empurra o bíceps para cima."),
         "cable_preacher" to r(5, "Scott com tensão constante."),
         "barbell_curl" to r(4, "Permite muita carga."),
         "ez_curl" to r(4, "Muita carga com conforto para os punhos."),
@@ -162,14 +167,14 @@ object Hypertrophy {
         "glute_ham_raise" to r(4, "Posterior nas duas articulações."),
         "good_morning" to r(3, "Bom, mas exige muito da lombar."),
         // Glúteos
-        "hip_thrust" to r(4, "Contração máxima do glúteo com muita carga."),
+        "hip_thrust" to r(5, "Muita carga direto no glúteo: cresce tanto quanto no agachamento, sem cansar as pernas."),
         "glute_kickback" to r(4, "Isola o glúteo."),
         "abductor" to r(3, "Glúteo médio."),
         // Panturrilha
         "calf_standing" to r(5, "Gastrocnêmio com pausa no alongamento. $stretch"),
         "calf_leg_press" to r(5, "Carga alta e alongamento profundo."),
         "donkey_calf" to r(5, "Quadril flexionado aumenta o alongamento."),
-        "calf_seated" to r(4, "Sóleo, que forma a parte de baixo da panturrilha."),
+        "calf_seated" to r(3, "Só trabalha o sóleo. Em pé a panturrilha cresce bem mais."),
         "smith_calf" to r(4, stable),
         // Abdômen
         "cable_crunch" to r(5, "Abdômen com carga progressiva, sem engrossar a cintura."),
@@ -187,20 +192,64 @@ object Hypertrophy {
     /** Músculos prioritários para o shape em V, com mais volume semanal. */
     val vPriority = setOf(MuscleGroup.BACK, MuscleGroup.SHOULDERS)
 
-    /** Séries duras por semana para naturais buscando V, por músculo. */
-    val weeklyTargets: Map<MuscleGroup, IntRange> = linkedMapOf(
+    /*
+     * Séries duras por semana, contando meia para o músculo secundário (a conta que melhor explica os estudos).
+     * O piso fica em volta de 10, de onde o ganho passa a ser claro; o teto é onde cada série extra já rende pouco.
+     */
+    private val vTargets: Map<MuscleGroup, IntRange> = linkedMapOf(
         MuscleGroup.BACK to 14..20,
-        MuscleGroup.SHOULDERS to 14..22,
+        // São três cabeças: lateral e posterior com trabalho direto, a anterior já nos supinos
+        MuscleGroup.SHOULDERS to 14..24,
         MuscleGroup.CHEST to 10..16,
-        MuscleGroup.BICEPS to 8..14,
-        MuscleGroup.TRICEPS to 8..14,
+        MuscleGroup.BICEPS to 10..16,
+        MuscleGroup.TRICEPS to 10..16,
         MuscleGroup.QUADS to 10..16,
-        MuscleGroup.HAMSTRINGS to 8..12,
+        MuscleGroup.HAMSTRINGS to 10..14,
         MuscleGroup.GLUTES to 6..12,
         MuscleGroup.CALVES to 8..12,
-        MuscleGroup.TRAPS to 4..8,
-        MuscleGroup.ABS to 4..8,
+        MuscleGroup.TRAPS to 3..8,
+        MuscleGroup.ABS to 3..8,
     )
+
+    private val balancedTargets: Map<MuscleGroup, IntRange> = linkedMapOf(
+        MuscleGroup.BACK to 12..18,
+        MuscleGroup.CHEST to 10..18,
+        MuscleGroup.SHOULDERS to 12..22,
+        MuscleGroup.QUADS to 10..18,
+        MuscleGroup.HAMSTRINGS to 10..15,
+        MuscleGroup.GLUTES to 7..14,
+        MuscleGroup.BICEPS to 10..16,
+        MuscleGroup.TRICEPS to 10..16,
+        MuscleGroup.CALVES to 8..12,
+        MuscleGroup.TRAPS to 3..8,
+        MuscleGroup.ABS to 3..8,
+    )
+
+    private val gluteTargets: Map<MuscleGroup, IntRange> = linkedMapOf(
+        MuscleGroup.GLUTES to 14..22,
+        MuscleGroup.HAMSTRINGS to 11..18,
+        MuscleGroup.QUADS to 10..16,
+        MuscleGroup.BACK to 10..16,
+        MuscleGroup.SHOULDERS to 9..20,
+        MuscleGroup.CHEST to 7..16,
+        MuscleGroup.BICEPS to 6..14,
+        MuscleGroup.TRICEPS to 6..16,
+        MuscleGroup.CALVES to 6..12,
+        MuscleGroup.TRAPS to 3..8,
+        MuscleGroup.ABS to 3..8,
+    )
+
+    /** Meta de séries por semana de cada músculo para o foco da pessoa. Quem começa cresce com menos volume. */
+    fun weeklyTargets(s: Settings): Map<MuscleGroup, IntRange> {
+        val t = when (s.focus) {
+            TrainingFocus.V_SHAPE -> vTargets
+            TrainingFocus.GLUTES -> gluteTargets
+            TrainingFocus.BALANCED -> balancedTargets
+        }
+        if (s.experience != Experience.BEGINNER) return t
+        val small = setOf(MuscleGroup.CALVES, MuscleGroup.ABS, MuscleGroup.TRAPS)
+        return t.mapValues { (m, r) -> (r.first * if (m in small) 0.5 else 0.7).roundToInt()..(r.last * 0.8).roundToInt() }
+    }
 
     fun rating(ex: Exercise): HyperRating? {
         ratings[ex.id]?.let { return it }
@@ -220,7 +269,7 @@ object Hypertrophy {
     private val heavyCompound = setOf(
         "squat", "front_squat", "deadlift", "bench_press", "incline_bench", "barbell_row", "ohp", "rdl", "stiff_bb",
         "hack_squat", "leg_press", "tbar_row", "close_grip_bench", "sumo_deadlift", "trap_bar_deadlift", "rack_pull",
-        "smith_squat", "bulgarian_split", "hip_thrust", "pull_up", "chin_up", "neutral_pull_up", "dips_chest",
+        "smith_squat", "hip_thrust", "pull_up", "chin_up", "neutral_pull_up", "dips_chest",
     )
 
     fun prescription(ex: Exercise): Prescription? {
@@ -230,11 +279,11 @@ object Hypertrophy {
         val priority = rating(ex)?.vShape == true
         val sets = if (priority) 4 else 3
         return when {
-            ex.id in heavyCompound -> Prescription(sets.coerceAtMost(4), 6, 10, "1–3", 180)
-            ex.muscle == MuscleGroup.SHOULDERS && !compound -> Prescription(4, 12, 20, "0–2", 75)
-            ex.muscle == MuscleGroup.CALVES -> Prescription(4, 10, 15, "0–2", 75)
-            ex.muscle == MuscleGroup.ABS -> Prescription(3, 10, 15, "0–2", 60)
-            ex.muscle == MuscleGroup.FOREARMS || ex.muscle == MuscleGroup.TRAPS -> Prescription(3, 10, 15, "0–2", 75)
+            ex.id in heavyCompound -> Prescription(sets.coerceAtMost(4), 6, 10, "1–3", 150)
+            ex.muscle == MuscleGroup.SHOULDERS && !compound -> Prescription(4, 12, 20, "0–2", 90)
+            ex.muscle == MuscleGroup.CALVES -> Prescription(4, 10, 15, "0–2", 90)
+            ex.muscle == MuscleGroup.ABS -> Prescription(3, 10, 15, "0–2", 75)
+            ex.muscle == MuscleGroup.FOREARMS || ex.muscle == MuscleGroup.TRAPS -> Prescription(3, 10, 15, "0–2", 90)
             ex.muscle in setOf(MuscleGroup.BICEPS, MuscleGroup.TRICEPS) -> Prescription(3, 8, 12, "0–2", 90)
             compound -> Prescription(sets, 8, 12, "1–2", 120)
             else -> Prescription(sets, 10, 15, "0–2", 90)
@@ -335,18 +384,37 @@ object Hypertrophy {
     fun fmtRest(sec: Int) = if (sec % 60 == 0) "${sec / 60} min" else "${sec / 60}:${"%02d".format(sec % 60)}"
 
     val principles: List<Pair<String, String>> = listOf(
-        "Volume" to "10 a 20 séries duras por músculo na semana. Dorsal e ombros (deltoide lateral e posterior) ficam no topo da faixa para alargar o V.",
-        "Intensidade" to "Termine cada série com 0 a 3 repetições de reserva (RIR). Em isoladores pode ir até a falha; nos compostos pesados, pare 1 a 2 antes.",
-        "Repetições" to "Entre 6 e 20 repetições funcionam igualmente bem. Compostos pesados de 6 a 10, máquinas de 8 a 12, isoladores de 10 a 20.",
+        "Volume" to "É o que mais muda o resultado: a partir de umas 10 séries por músculo na semana o ganho fica claro, e perto de 20 cada série extra já rende pouco. O músculo secundário conta meia série. Os músculos do seu foco ficam no topo da faixa.",
+        "Repetições" to "De 5 a 30 repetições o músculo cresce igual, desde que a série chegue perto da falha. Fazer 6 não é melhor que 12, nem 12 melhor que 20. O app usa 6 a 12 nos pesados e 10 a 20 nos isolados porque cansa menos e é mais fácil de progredir. Peso leve demais, de fazer mais de 40 vezes, rende perto da metade.",
+        "Esforço" to "Quanto mais perto da falha, mais o músculo cresce, mas parar com 1 ou 2 repetições de reserva dá praticamente o mesmo ganho com menos cansaço. Nos isolados pode ir até a falha; nos pesados, pare 1 a 2 antes.",
         "Progressão" to "Progressão dupla: mantenha o peso até fazer o topo da faixa em todas as séries, depois aumente a carga.",
-        "Descanso" to "2 a 3 min nos compostos pesados e 1 a 1,5 min nos isoladores. Descansar pouco demais reduz o volume e o ganho.",
-        "Frequência" to "Treine cada músculo 2 vezes por semana para distribuir o volume com qualidade.",
-        "Amplitude" to "Priorize exercícios e amplitudes que alongam o músculo sob carga (rosca inclinada, tríceps acima da cabeça, stiff, flexora sentada).",
+        "Descanso" to "Menos de 1 minuto atrapalha um pouco o ganho; acima de 1,5 min a diferença some. O app usa 1,5 min nos isolados e 2 a 2,5 min nos pesados, onde o fôlego também limita.",
+        "Frequência" to "Com o mesmo total de séries, treinar o músculo 1, 2 ou 3 vezes por semana dá quase o mesmo. A vantagem de dividir é não passar de umas 11 séries por músculo num treino só, de onde o extra quase não rende. Por isso o app divide em 2 ou mais dias.",
+        "Exercícios" to "Máquina, barra ou halter fazem crescer igual. O que ajuda é carregar o músculo alongado: tríceps acima da cabeça, panturrilha em pé, flexora sentada e stiff. Use a amplitude completa; meia repetição não é melhor.",
         "Cintura fina" to "Evite carga pesada para oblíquos. Abdômen com crunch na polia e vácuo abdominal mantêm a cintura firme sem alargar.",
         "Recuperação" to "Proteína de 1,6 a 2,2 g/kg por dia, 7 a 9 horas de sono e leve superávit calórico (200–300 kcal) para ganhar massa com pouca gordura.",
-        "Ciclos e deload" to "Blocos de 4 a 6 semanas (mais curtos para quem é avançado) com esforço e volume subindo aos poucos, seguidos de uma semana com metade das séries. O app monta e acompanha o ciclo sozinho.",
+        "Ciclos e deload" to "Blocos de 4 a 6 semanas com esforço e volume subindo aos poucos, seguidos de uma semana com metade das séries. A semana leve não faz crescer mais, mas também não faz perder nada: ela serve para baixar o cansaço e poupar as articulações. O app monta e acompanha o ciclo sozinho.",
         "Expectativa natural" to "Iniciantes ganham cerca de 1 a 1,5% do peso em músculo por mês; intermediários metade disso; avançados um quarto. Constância por anos vale mais que qualquer técnica.",
         "Suplementos" to "Creatina (3 a 5 g por dia) é o único com efeito claro sobre massa muscular. Whey só ajuda a bater a proteína; o resto é dispensável para quem come bem.",
+    )
+
+    /** Estudos que sustentam as regras do app, para quem quiser conferir na fonte. */
+    val studies: List<Study> = listOf(
+        Study("Repetições", "Lopez e col., 2021", "28 estudos, 747 pessoas: até 8, de 9 a 15 ou mais de 15 repetições até a falha deram o mesmo crescimento. Para força, a carga alta ganha.", "10.1249/mss.0000000000002585"),
+        Study("Peso leve demais", "Lasevicius e col., 2018", "Com 20% da carga máxima o músculo cresceu cerca de metade do que cresceu com 40%, 60% ou 80%.", "10.1080/17461391.2018.1450898"),
+        Study("Volume na semana", "Pelland e col., 2026", "67 estudos, 2.058 pessoas: mais séries, mais músculo, com retorno cada vez menor. Contar meia série para o músculo secundário explica melhor os resultados.", "10.1007/s40279-025-02344-w"),
+        Study("Volume mínimo", "Colégio Americano de Medicina do Esporte, 2026", "137 revisões, mais de 30 mil pessoas: o ganho de músculo é maior com 10 séries ou mais por semana. Tipo de aparelho e periodização mudam pouco.", "10.1249/mss.0000000000003897"),
+        Study("Séries por treino", "Remmert e col., 2026", "Depois de cerca de 11 séries por músculo no mesmo treino, o ganho extra fica pequeno demais para medir.", "10.1007/s40279-026-02590-6"),
+        Study("Frequência", "Schoenfeld e col., 2019", "25 estudos: com o mesmo total de séries, o número de dias por músculo quase não muda o crescimento.", "10.1080/02640414.2018.1555906"),
+        Study("Perto da falha", "Robinson e col., 2024", "O músculo cresce mais quando a série termina mais perto da falha. Para força, isso quase não importa.", "10.1007/s40279-024-02069-2"),
+        Study("Falha ou 1 a 2 de reserva", "Refalo e col., 2024", "Em pessoas treinadas, ir até a falha ou parar 1 a 2 repetições antes deu o mesmo crescimento, com menos cansaço para quem parou antes.", "10.1080/02640414.2024.2321021"),
+        Study("Descanso entre séries", "Singer e col., 2024", "Descansar mais de 60 segundos traz uma pequena vantagem; acima de 90 não apareceu diferença.", "10.3389/fspor.2024.1429789"),
+        Study("Tríceps", "Maeo e col., 2023", "Acima da cabeça o tríceps cresceu 1,4 vez mais do que na polia com o braço ao lado do corpo.", "10.1080/17461391.2022.2100279"),
+        Study("Panturrilha", "Kinoshita e col., 2023", "Em pé o gastrocnêmio cresceu de 9 a 12%; sentado, menos de 2%.", "10.3389/fphys.2023.1272106"),
+        Study("Bíceps", "Kobayashi e col., 2026", "Rosca inclinada cresceu mais o bíceps e a Scott, o braquial. No total do braço, empate.", "10.1080/02640414.2026.2741751"),
+        Study("Glúteos", "Plotkin e col., 2023", "Elevação pélvica e agachamento cresceram o glúteo por igual; o agachamento também cresce as coxas.", "10.3389/fphys.2023.1279170"),
+        Study("Máquina ou peso livre", "Haugen e col., 2023", "13 estudos: nenhuma diferença no crescimento. Escolha o que você faz melhor.", "10.1186/s13102-023-00713-4"),
+        Study("Semana leve", "Coleman e col., 2024", "Parar uma semana no meio de nove não mudou o ganho de músculo, mas custou um pouco de força. Por isso o app reduz as séries em vez de parar.", "10.7717/peerj.16777"),
     )
 
     fun weeklyStatus(done: Double, target: IntRange): String = when {
