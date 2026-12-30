@@ -70,7 +70,10 @@ android {
             all {
                 it.systemProperty("roborazzi.test.record", "true")
                 it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
-                it.maxHeapSize = "3g"
+                // No PC, três processos de teste: com dois, as classes mais longas podem cair no mesmo. No CI continua um só, com 3 GB
+                val local = System.getenv("CI") == null
+                it.maxParallelForks = if (local) 3 else 1
+                it.maxHeapSize = if (local) "2g" else "3g"
             }
         }
     }
