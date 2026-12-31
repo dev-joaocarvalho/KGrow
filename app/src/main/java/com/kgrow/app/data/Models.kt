@@ -250,12 +250,7 @@ data class Settings(
     val waterReminderEveryMin: Int = 120,
     val waterReminderStart: Int = 8,
     val waterReminderEnd: Int = 22,
-    val homeShowWater: Boolean = true,
     val homeShowRecovery: Boolean = true,
-    val homeShowWeekChart: Boolean = true,
-    val homeShowMuscles: Boolean = true,
-    val homeShowRecent: Boolean = true,
-    val homeShowBody: Boolean = true,
     val onboarded: Boolean = false,
     /** Já passou pela troca única do verde antigo para o branco. */
     val whiteDefault: Boolean = false,

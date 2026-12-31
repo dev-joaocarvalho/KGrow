@@ -60,7 +60,8 @@ class ScreenshotTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val vm = AppViewModel(app)
         val now = System.currentTimeMillis()
-        vm.repo.updateData { demoData(now) }
+        // Sem o último treino, que dependendo da hora faz de hoje um dia de descanso
+        vm.repo.updateData { demoData(now).let { d -> d.copy(workouts = d.workouts.filter { it.startedAt < now - 40 * 3600_000L }) } }
         vm.repo.updateSettings { it.copy(onboarded = true, userName = "", sex = com.kgrow.app.data.Sex.MALE, birthYear = 2000, heightCm = 178, goal = com.kgrow.app.data.BodyGoal.BULK, activity = com.kgrow.app.data.ActivityLevel.LIGHT, weeklyGoal = 5) }
 
         rule.mainClock.autoAdvance = false
@@ -70,6 +71,8 @@ class ScreenshotTest {
         }
 
         shoot(vm, null, "01-inicio", 3500)
+        shoot(vm, Routes.TODAY, "25-treino-de-hoje")
+        shoot(vm, Routes.RECOVERY, "26-recuperacao")
         shoot(vm, Routes.HYPERTROPHY, "02-coach")
         shoot(vm, Routes.PROGRESS, "03-progresso")
         shoot(vm, Routes.EXERCISES, "04-exercicios")
@@ -82,6 +85,10 @@ class ScreenshotTest {
         val plan = DailyPlanner.plans(vm.data.value.workouts, vm.allExercises(), vm.settings.value, body = vm.data.value.body).first()
         vm.startPlan(plan)
         shoot(vm, Routes.WORKOUT, "08-treino-ao-vivo", 3000)
+        shoot(vm, Routes.HOME, "28-inicio-treinando", 3000)
+        vm.discardWorkout()
+        vm.repo.updateSettings { it.copy(themeMode = com.kgrow.app.data.ThemeMode.LIGHT) }
+        shoot(vm, Routes.HOME, "27-inicio-claro", 3500)
     }
 
     /** Cartões do personal: semana planejada e troca inteligente de exercício. */

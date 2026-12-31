@@ -62,6 +62,8 @@ class FlowTest {
         rule.waitUntilAtLeastOneExists(hasContentDescription(description), 15_000)
         rule.onAllNodesWithContentDescription(description).onFirst().performClick(); rule.waitForIdle()
     }
+    /** O app ignora um segundo "voltar" colado no primeiro, então espera como uma pessoa esperaria. */
+    private fun goBack() { android.os.SystemClock.sleep(500); tapIcon("Voltar") }
     private fun field(label: String, value: String) { rule.onNode(hasText(label) and hasSetTextAction()).performScrollTo().performTextInput(value) }
 
     @Test fun primeiroAcessoAteOTreino() {
@@ -127,7 +129,10 @@ class FlowTest {
         val n = RestController.serviceNotification()
         if (Build.VERSION.SDK_INT >= 36) {
             @Suppress("DEPRECATION") assertNull("visual próprio impede a atualização ao vivo", n.contentView)
-            assertTrue("não pode virar atualização ao vivo", n.hasPromotableCharacteristics())
+            assertTrue("o pedido de atualização ao vivo", n.extras.getBoolean(androidx.core.app.NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING))
+            assertTrue("precisa ficar fixa", n.flags and android.app.Notification.FLAG_ONGOING_EVENT != 0)
+            // O Android 16 de estreia ainda não entendia o pedido: só a atualização 16.1 mostra ao vivo
+            if (Build.VERSION.SDK_INT_FULL >= 3600001) assertTrue("não pode virar atualização ao vivo", n.hasPromotableCharacteristics())
         } else @Suppress("DEPRECATION") assertNotNull(n.contentView)
         assertEquals("Supino · série 2 de 4", n.extras.getCharSequence("android.text").toString())
     }
@@ -165,10 +170,35 @@ class FlowTest {
 
     @Test fun abasEAtalhos() {
         onboarded()
-        tapIcon("Exercícios"); wait("Buscar exercício")
+        // A biblioteca de exercícios mora dentro dos treinos
+        tapIcon("Treinos"); wait("Sua semana com o coach")
+        rule.onNodeWithText("Exercícios").performScrollTo().performClick(); wait("Buscar exercício")
         rule.onNode(hasSetTextAction()).performTextInput("supino reto"); wait("Supino reto", substring = true)
-        tapIcon("Progresso"); tapIcon("Treinos"); wait("Shape em V", substring = true); tapIcon("Início")
+        goBack(); wait("Programas prontos")
+        tapIcon("Progresso"); wait("Seu progresso aparece aqui")
+        tapIcon("Dieta"); wait("Calorias", substring = true); tapIcon("Início")
         wait("Recuperação muscular")
+    }
+
+    /** Os blocos do início abrem o detalhe de cada um, e começar pelo treino completo não deixa essa tela para trás. */
+    @Test fun inicioAbreOsDetalhes() {
+        onboarded()
+        wait("exercícios ·", substring = true)
+        rule.onNode(hasText("exercícios ·", substring = true)).performClick(); wait("Treino de hoje"); goBack()
+        tap("Recuperação muscular"); wait("Seu corpo hoje"); goBack()
+        tapIcon("Somar 200 ml de água")
+        rule.waitUntil(5_000) { repo.data.value.waterToday().sumOf { it.ml } == 200 }
+        tap("Dieta"); wait("Fotografar refeição"); tapIcon("Início")
+        wait("exercícios ·", substring = true)
+        rule.onNode(hasText("exercícios ·", substring = true)).performClick(); wait("Treino de hoje")
+        tap("Começar treino"); wait("Concluir")
+        assertNotNull(repo.data.value.active)
+        // Minimizar volta ao início, que passa a mostrar o treino em andamento
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        wait("Continuar treino"); wait("Treino em andamento")
+        // Reabrir a mesma tela logo em seguida conta como toque duplo
+        android.os.SystemClock.sleep(700)
+        tap("Continuar treino"); wait("Concluir")
     }
 
     /** O toque no widget ou na notificação abre a tela pedida, mesmo com outra por cima. */

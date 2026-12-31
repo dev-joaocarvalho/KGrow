@@ -48,14 +48,13 @@ fun ExercisesScreen(vm: AppViewModel, nav: NavHostController) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TabHeader("Exercícios")
+            AppTopBar("Exercícios", onBack = { nav.back() })
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { nav.open(Routes.exerciseEdit("new")) },
                 icon = { Icon(Icons.Default.Add, null) }, text = { Text("Criar") },
                 containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.padding(bottom = LocalBottomInset.current),
             )
         },
     ) { pad ->
@@ -73,7 +72,7 @@ fun ExercisesScreen(vm: AppViewModel, nav: NavHostController) {
                     leadingIcon = { Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(16.dp)) },
                 )
             }
-            FadingList(contentPadding = PaddingValues(start = 4.dp, end = 4.dp, bottom = 88.dp + LocalBottomInset.current)) {
+            FadingList(contentPadding = PaddingValues(start = 4.dp, end = 4.dp, bottom = 88.dp)) {
                 if (query.isBlank()) item(key = "hyper_entry") {
                     AppCard(onClick = { nav.open(Routes.HYPERTROPHY) }, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp), padding = 14.dp) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

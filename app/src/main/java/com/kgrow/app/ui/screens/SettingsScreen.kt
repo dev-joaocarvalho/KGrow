@@ -1,6 +1,7 @@
 package com.kgrow.app.ui.screens
 
 import com.kgrow.app.ui.open
+import com.kgrow.app.ui.openTab
 import com.kgrow.app.ui.back
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -102,7 +103,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                 AppCard(padding = 0.dp) {
                     SettingRow(Icons.Outlined.Person, "Seu nome", s.userName.ifBlank { "Toque para definir" }) { dialog = "name" }
                     SettingRow(Icons.Outlined.Flag, "Meta semanal", "${s.weeklyGoal} treinos por semana" + recHint(s.weeklyGoal, Blueprint.days(s).value, "")) { dialog = "goal" }
-                    SettingRow(Icons.Outlined.Restaurant, "Nutrição e objetivo", s.goal.label) { nav.open(Routes.NUTRITION) }
+                    SettingRow(Icons.Outlined.Restaurant, "Dieta e objetivo", s.goal.label) { nav.openTab(Routes.NUTRITION) }
                     SettingRow(Icons.Outlined.PhotoCamera, "Análise de refeição por foto", if (visionKey != null) "Grátis com Gemini · chave ${com.kgrow.app.data.ApiKeys.mask(visionKey!!)}" else "Grátis: configurar a chave do Google") { keyDialog = true }
                     SettingRow(Icons.Outlined.School, "Nível", s.experience.label) { dialog = "experience" }
                     SettingRow(Icons.Outlined.CenterFocusStrong, "Foco do treino", s.focus.label) { dialog = "focus" }
@@ -159,12 +160,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                     SettingRow(Icons.Outlined.Widgets, "Widgets", "${com.kgrow.app.widget.WidgetKind.entries.size} opções para a tela inicial do celular") { nav.open(Routes.WIDGETS) }
                     SwitchRow("Imagens nos exercícios", s.showExerciseImages) { v -> set { it.copy(showExerciseImages = v) } }
                     if (s.showExerciseImages) SwitchRow("Usar fotos no lugar dos desenhos", s.exercisePhotos) { v -> set { it.copy(exercisePhotos = v) } }
-                    SwitchRow("Gráfico de treinos por semana", s.homeShowWeekChart) { v -> set { it.copy(homeShowWeekChart = v) } }
-                    SwitchRow("Recuperação muscular", s.homeShowRecovery) { v -> set { it.copy(homeShowRecovery = v) } }
-                    SwitchRow("Volume para hipertrofia", s.homeShowMuscles) { v -> set { it.copy(homeShowMuscles = v) } }
-                    SwitchRow("Água", s.homeShowWater) { v -> set { it.copy(homeShowWater = v) } }
-                    SwitchRow("Peso corporal", s.homeShowBody) { v -> set { it.copy(homeShowBody = v) } }
-                    SwitchRow("Treinos recentes", s.homeShowRecent) { v -> set { it.copy(homeShowRecent = v) } }
+                    SwitchRow("Recuperação muscular no início", s.homeShowRecovery) { v -> set { it.copy(homeShowRecovery = v) } }
                 }
             }
 

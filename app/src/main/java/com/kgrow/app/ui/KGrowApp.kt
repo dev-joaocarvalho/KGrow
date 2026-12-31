@@ -15,8 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.automirrored.filled.MenuBook as MenuBookFilled
+
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -66,6 +65,8 @@ object Routes {
     const val NUTRITION = "nutrition"
     const val DIET_CALC = "diet-calc"
     const val WIDGETS = "widgets"
+    const val TODAY = "today"
+    const val RECOVERY = "recovery"
     const val ROUTINE = "routine/{id}"
     const val WORKOUT_DETAIL = "workoutDetail/{id}"
     const val EXERCISE = "exercise/{id}"
@@ -81,7 +82,7 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 private val tabs = listOf(
     Tab(Routes.HOME, "Início", Icons.Outlined.Home, Icons.Filled.Home),
     Tab(Routes.ROUTINES, "Treinos", Icons.Outlined.FitnessCenter, Icons.Filled.FitnessCenter),
-    Tab(Routes.EXERCISES, "Exercícios", Icons.AutoMirrored.Outlined.MenuBook, Icons.AutoMirrored.Filled.MenuBookFilled),
+    Tab(Routes.NUTRITION, "Dieta", Icons.Outlined.Restaurant, Icons.Filled.Restaurant),
     Tab(Routes.PROGRESS, "Progresso", Icons.Outlined.Insights, Icons.Filled.Insights),
 )
 
@@ -137,13 +138,16 @@ private object NavTaps {
     var backAt = -10_000L
 }
 
-/** Abre uma tela. Tocar duas vezes no mesmo item abre só uma, em vez de empilhar cópias. */
-fun NavHostController.open(route: String) {
+/**
+ * Abre uma tela. Tocar duas vezes no mesmo item abre só uma, em vez de empilhar cópias.
+ * [closing] é a tela que não deve voltar depois (a escolha do treino, quando ele já começou).
+ */
+fun NavHostController.open(route: String, closing: String? = null) {
     val now = android.os.SystemClock.uptimeMillis()
     if (route == NavTaps.route && now - NavTaps.openedAt in 0..600) return
     NavTaps.route = route
     NavTaps.openedAt = now
-    navigate(route)
+    navigate(route) { if (closing != null) popUpTo(closing) { inclusive = true } }
 }
 
 /** Volta uma tela. O segundo toque rápido fecharia também a tela de trás e deixaria o app vazio. */
@@ -164,10 +168,10 @@ fun NavHostController.closeIfStillOn(route: String) {
 }
 
 /**
- * Abre uma aba vindo de fora (widget, notificação). As telas abertas por cima são fechadas antes:
+ * Abre uma aba vindo de fora (widget, notificação) ou de um botão. As telas abertas por cima são fechadas antes:
  * guardadas junto com a aba, elas voltariam no lugar dela.
  */
-private fun NavHostController.openTab(route: String) {
+fun NavHostController.openTab(route: String) {
     while (tabIndex(currentDestination?.route) < 0 && previousBackStackEntry != null && popBackStack()) Unit
     if (currentDestination?.route != route) navigateTab(route)
 }
@@ -207,7 +211,8 @@ fun KGrowApp(vm: AppViewModel) {
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             Column {
-                AnimatedVisibility(active != null && route != Routes.WORKOUT, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+                // No início, o próprio cartão do dia mostra o treino em andamento
+                AnimatedVisibility(active != null && route != Routes.WORKOUT && route != Routes.HOME, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                     if (active != null) ActiveWorkoutBar(vm, onClick = { nav.navigate(Routes.WORKOUT) { launchSingleTop = true } }, padBottom = !showTabs)
                 }
                 if (showTabs) FloatingNavBar(route, backdrop) { nav.navigateTab(it) }
@@ -243,6 +248,8 @@ fun KGrowApp(vm: AppViewModel) {
             composable(Routes.NUTRITION) { NutritionScreen(vm, nav) }
             composable(Routes.DIET_CALC) { DietCalculatorScreen(vm, nav) }
             composable(Routes.WIDGETS) { WidgetsScreen(vm, nav) }
+            composable(Routes.TODAY) { TodayScreen(vm, nav) }
+            composable(Routes.RECOVERY) { RecoveryScreen(vm, nav) }
             composable(
                 Routes.WORKOUT,
                 enterTransition = { slideInVertically(sheetSpring) { it } + fadeIn(tween(200)) },

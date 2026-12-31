@@ -5,10 +5,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,7 +40,7 @@ fun LazyListScope.exerciseHowTo(
     if (!ex.custom) item(key = "anim") { ExerciseAnimation(ex) }
 
     item(key = "chips") {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             info?.levelLabel?.let { lvl ->
                 val c = when (info.level) { 1 -> Color(0xFF4ADE80); 2 -> Color(0xFFFFB347); else -> Color(0xFFFF6B6B) }
                 InfoChip(Icons.Outlined.SignalCellularAlt, lvl, c)
@@ -100,7 +98,7 @@ fun LazyListScope.exerciseHowTo(
     if (alternatives.isNotEmpty()) item(key = "alts") {
         Column {
             SectionTitle("Alternativas para ${ex.muscle.label.lowercase()}")
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.sideScroll(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 alternatives.forEach { alt ->
                     Column(
                         Modifier

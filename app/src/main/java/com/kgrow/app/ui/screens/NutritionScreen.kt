@@ -1,7 +1,6 @@
 package com.kgrow.app.ui.screens
 
 import com.kgrow.app.ui.open
-import com.kgrow.app.ui.back
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,16 +48,15 @@ fun NutritionScreen(vm: AppViewModel, nav: NavHostController) {
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { AppTopBar("Nutrição", onBack = { nav.back() }) },
+        topBar = { TabHeader("Dieta") },
     ) { pad ->
         FadingList(
             Modifier.fillMaxSize(), pad = pad,
-            contentPadding = PaddingValues(start = sp.screen, end = sp.screen, top = 8.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(start = sp.screen, end = sp.screen, bottom = 24.dp + LocalBottomInset.current),
             verticalArrangement = Arrangement.spacedBy(sp.gap),
         ) {
-            item {
-                if (t != null) MacroHero(t, s.goal)
-                else AppCard {
+            if (t == null) item {
+                AppCard {
                     Text("Complete seu perfil", style = MaterialTheme.typography.titleMedium)
                     Text(
                         "Falta: ${Nutrition.missing(s, data.body).joinToString(", ")}. Com isso o coach calcula calorias, proteína, carboidrato e gordura para o seu objetivo.",
@@ -66,14 +64,25 @@ fun NutritionScreen(vm: AppViewModel, nav: NavHostController) {
                     )
                 }
             }
-            item {
-                DietCalcLink { nav.open(Routes.DIET_CALC) }
-            }
-
-            item { SectionTitle("Hoje") }
+            // O dia vem primeiro: o que já foi, o que falta e como registrar
             item {
                 val today = remember(data.food) { data.foodOn(LocalDate.now()) }
                 FoodTodayCard(today, t, mealPhoto, onAdd = vm::addFood, onRemove = vm::removeFood, onCustom = { dialog = "food" })
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    WaterTile(vm, nav, data, s, Modifier.weight(1f))
+                    QuickTile(
+                        Icons.Outlined.MonitorWeight, "Peso", weight?.let { s.fmtWeight(it) } ?: "Registrar", null, VShapeColor, Modifier.weight(1f),
+                        action = Triple(Icons.Outlined.Add, "Registrar o peso de hoje") { dialog = "weight" },
+                    ) { nav.open(Routes.BODY) }
+                }
+            }
+
+            item { SectionTitle("Suas metas") }
+            if (t != null) item { MacroHero(t, s.goal) }
+            item {
+                DietCalcLink { nav.open(Routes.DIET_CALC) }
             }
 
             if (t != null) {
@@ -259,58 +268,6 @@ fun MacroDonut(t: MacroTargets, modifier: Modifier) {
                 style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
             start += sweep
         }
-    }
-}
-
-/** Resumo das metas de nutrição na tela inicial. */
-@Composable
-fun NutritionCard(t: MacroTargets?, goal: BodyGoal, missing: List<String>, onOpen: () -> Unit) {
-    AppCard(onClick = onOpen) {
-        if (t == null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(Icons.Outlined.Restaurant, tint = ProteinColor)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Metas de nutrição", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Informe ${missing.joinToString(", ")} e seu objetivo para ver calorias e macros do dia.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            return@AppCard
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            MacroDonut(t, Modifier.size(56.dp))
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Nutrição · ${goal.label}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("${t.kcal} kcal", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-                if (t.adjustment != 0) Text(
-                    "Coach: ${if (t.adjustment > 0) "+" else ""}${t.adjustment} kcal pela sua evolução",
-                    style = MaterialTheme.typography.labelSmall, color = VShapeColor.legible(),
-                )
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MacroPill("P", t.proteinG, ProteinColor, Modifier.weight(1f))
-            MacroPill("C", t.carbsG, CarbColor, Modifier.weight(1f))
-            MacroPill("G", t.fatG, FatColor, Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun MacroPill(letter: String, g: Int, c: Color, modifier: Modifier) {
-    Row(
-        modifier.clip(CircleShape).background(c.copy(alpha = 0.12f)).padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-    ) {
-        Text(letter, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Black, color = c)
-        Spacer(Modifier.width(6.dp))
-        Text("$g g", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
     }
 }
 

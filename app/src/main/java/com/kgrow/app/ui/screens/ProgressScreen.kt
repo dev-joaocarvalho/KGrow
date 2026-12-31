@@ -4,6 +4,7 @@ import com.kgrow.app.ui.open
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -12,7 +13,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
@@ -51,6 +51,13 @@ fun ProgressScreen(vm: AppViewModel, nav: NavHostController) {
                 return@FadingList
             }
             item {
+                val report = remember(data, settings) {
+                    val all = vm.allExercises(data).associateBy { it.id }
+                    WeeklyReporter.build(data, { all[it] }, settings, Adaptive.analyze(workouts, all, data.body, settings = settings))
+                }
+                WeeklyReportCard(report, compact = true) { nav.open(Routes.HYPERTROPHY) }
+            }
+            item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatTile("Treinos", "${workouts.size}", Modifier.weight(1f), Icons.Outlined.FitnessCenter)
                     StatTile("Sequência", "${weekStreak(workouts, settings)} sem", Modifier.weight(1f), Icons.Outlined.LocalFireDepartment, accent = true)
@@ -75,7 +82,22 @@ fun ProgressScreen(vm: AppViewModel, nav: NavHostController) {
                 }
             }
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val weeks = remember(workouts, weekStart) {
+                    (7 downTo 0).map { i ->
+                        val ws = weekStart.minusWeeks(i.toLong())
+                        val count = workouts.count { val d = it.startedAt.toLocalDate(); !d.isBefore(ws) && d.isBefore(ws.plusWeeks(1)) }
+                        (if (i == 0) "Atual" else "${ws.dayOfMonth}/${ws.monthValue}") to count.toDouble()
+                    }
+                }
+                AppCard {
+                    Text("Treinos por semana", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(12.dp))
+                    BarChart(weeks, goal = settings.weeklyGoal.toDouble())
+                }
+            }
+            item {
+                val chips = rememberLazyListState()
+                LazyRow(Modifier.fadingSides(chips), chips, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(periods.size) { i -> AppChip(period == i, { period = i }, label = { Text(periods[i].first) }) }
                 }
             }

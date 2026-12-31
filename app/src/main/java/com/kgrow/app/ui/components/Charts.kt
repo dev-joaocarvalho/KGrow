@@ -192,25 +192,6 @@ fun HorizontalBars(values: List<Pair<String, Double>>, modifier: Modifier = Modi
     }
 }
 
-/** Anel de progresso (meta semanal). */
-@Composable
-fun ProgressRing(progress: Float, modifier: Modifier = Modifier, stroke: Dp = 10.dp, content: @Composable BoxScope.() -> Unit) {
-    val color = MaterialTheme.colorScheme.primary
-    val track = MaterialTheme.colorScheme.surfaceContainerHighest
-    val anim = remember { Animatable(0f) }
-    LaunchedEffect(progress) { anim.animateTo(progress.coerceIn(0f, 1f), tween(800)) }
-    Box(modifier, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val s = stroke.toPx()
-            val d = size.minDimension - s
-            val tl = Offset((size.width - d) / 2, (size.height - d) / 2)
-            drawArc(track, 0f, 360f, false, tl, Size(d, d), style = Stroke(s, cap = StrokeCap.Round))
-            drawArc(color, -90f, 360f * anim.value, false, tl, Size(d, d), style = Stroke(s, cap = StrokeCap.Round))
-        }
-        content()
-    }
-}
-
 /** Mapa de calor estilo calendario (ultimas semanas). */
 @Composable
 fun ActivityHeatmap(days: List<Pair<java.time.LocalDate, Int>>, columns: Int, modifier: Modifier = Modifier) {

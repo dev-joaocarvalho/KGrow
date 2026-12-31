@@ -98,7 +98,7 @@ class RandomUseTest {
             val vm = ViewModelProvider(screen)[AppViewModel::class.java]
             fun routes() = listOf(
                 Routes.HOME, Routes.ROUTINES, Routes.EXERCISES, Routes.PROGRESS, Routes.SETTINGS, Routes.HISTORY, Routes.BODY, Routes.PROGRAMS,
-                Routes.WATER, Routes.HYPERTROPHY, Routes.GYM, Routes.NUTRITION, Routes.DIET_CALC, Routes.routine("new"), Routes.exerciseEdit("new"),
+                Routes.TODAY, Routes.RECOVERY, Routes.WATER, Routes.HYPERTROPHY, Routes.GYM, Routes.NUTRITION, Routes.DIET_CALC, Routes.routine("new"), Routes.exerciseEdit("new"),
                 Routes.exercise(vm.allExercises().random(rnd).id),
             ) + vm.data.value.routines.take(1).map { Routes.routine(it.id) } + vm.data.value.workouts.take(1).map { Routes.workoutDetail(it.id) } +
                 if (vm.data.value.active != null) List(4) { Routes.WORKOUT } else emptyList()

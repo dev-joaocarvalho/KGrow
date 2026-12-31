@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -51,6 +52,64 @@ fun AppCard(
     } else {
         Surface(modifier = modifier.cascadeIn(), shape = shape, color = color, border = border) {
             Column(Modifier.padding(padding), content = content)
+        }
+    }
+}
+
+/** Linha de menu dentro de um cartão: ícone, nome, uma frase e a seta. */
+@Composable
+fun MenuRow(icon: ImageVector, title: String, detail: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = LocalSpacing.current.card, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconBadge(icon)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * Bloco pequeno com um número: ícone, valor, nome e o quanto da meta já foi. [action] é um atalho que
+ * resolve sem abrir a tela (somar um copo, fotografar o prato).
+ */
+@Composable
+fun QuickTile(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    progress: Float?,
+    color: Color,
+    modifier: Modifier,
+    compact: Boolean = false,
+    action: Triple<ImageVector, String, () -> Unit>? = null,
+    onClick: () -> Unit,
+) {
+    AppCard(modifier, onClick, padding = if (compact) 10.dp else 12.dp) {
+        Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(20.dp), tint = color.legible())
+            Spacer(Modifier.weight(1f))
+            action?.let { (i, text, run) ->
+                // O toque vale numa área maior que o desenho, para o dedo não abrir o cartão sem querer
+                Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.requiredSize(48.dp).clip(CircleShape).clickable(onClick = run), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(34.dp).clip(CircleShape).background(color.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                            Icon(i, text, Modifier.size(18.dp), tint = color.legible())
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(if (compact) 2.dp else 6.dp))
+        FitText(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+        FitText(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (progress != null) {
+            Spacer(Modifier.height(if (compact) 6.dp else 8.dp))
+            ThinBar(progress, color)
         }
     }
 }

@@ -25,21 +25,21 @@
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/01-inicio.png" width="200" alt="Início"><br><sub><b>Treino do dia</b></sub></td>
-    <td align="center"><img src="docs/screenshots/02-coach.png" width="200" alt="Coach adaptativo"><br><sub><b>Coach adaptativo</b></sub></td>
+    <td align="center"><img src="docs/screenshots/01-inicio.png" width="200" alt="Início"><br><sub><b>Início numa tela só</b></sub></td>
+    <td align="center"><img src="docs/screenshots/25-treino-de-hoje.png" width="200" alt="Treino de hoje"><br><sub><b>Treino do dia</b></sub></td>
     <td align="center"><img src="docs/screenshots/08-treino-ao-vivo.png" width="200" alt="Treino ao vivo"><br><sub><b>Treino ao vivo</b></sub></td>
     <td align="center"><img src="docs/screenshots/03-progresso.png" width="200" alt="Progresso"><br><sub><b>Progresso</b></sub></td>
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/05-exercicio.png" width="200" alt="Detalhe do exercício"><br><sub><b>Evolução por exercício</b></sub></td>
     <td align="center"><img src="docs/screenshots/04-exercicios.png" width="200" alt="Biblioteca"><br><sub><b>Biblioteca com 278 exercícios</b></sub></td>
-    <td align="center"><img src="docs/screenshots/06-treinos.png" width="200" alt="Rotinas"><br><sub><b>Rotinas e programas</b></sub></td>
+    <td align="center"><img src="docs/screenshots/06-treinos.png" width="200" alt="Treinos"><br><sub><b>Semana, rotinas e programas</b></sub></td>
     <td align="center"><img src="docs/screenshots/07-agua.png" width="200" alt="Hidratação"><br><sub><b>Hidratação</b></sub></td>
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/10-personal.png" width="200" alt="Personal"><br><sub><b>Semana planejada e troca inteligente</b></sub></td>
     <td align="center"><img src="docs/screenshots/09-academia.png" width="200" alt="Minha academia"><br><sub><b>Minha academia</b></sub></td>
-    <td align="center"><img src="docs/screenshots/11-nutricao.png" width="200" alt="Nutrição"><br><sub><b>Metas de nutrição</b></sub></td>
+    <td align="center"><img src="docs/screenshots/11-nutricao.png" width="200" alt="Dieta"><br><sub><b>Dieta, água e peso</b></sub></td>
     <td align="center"><img src="docs/screenshots/16-natural.png" width="200" alt="Natural"><br><sub><b>Expectativa natural e suplementos</b></sub></td>
   </tr>
   <tr>
@@ -60,9 +60,21 @@
     <td align="center"><img src="docs/screenshots/23-ciencia.png" width="200" alt="O que a ciência diz"><br><sub><b>O que a ciência diz, com os estudos</b></sub></td>
     <td align="center"><img src="docs/screenshots/24-widgets.png" width="200" alt="Widgets"><br><sub><b>8 widgets para a tela inicial</b></sub></td>
   </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/02-coach.png" width="200" alt="Coach adaptativo"><br><sub><b>Coach adaptativo</b></sub></td>
+    <td align="center"><img src="docs/screenshots/26-recuperacao.png" width="200" alt="Recuperação muscular"><br><sub><b>Recuperação no mapa do corpo</b></sub></td>
+    <td align="center"><img src="docs/screenshots/27-inicio-claro.png" width="200" alt="Início no tema claro"><br><sub><b>Tema claro</b></sub></td>
+    <td align="center"><img src="docs/screenshots/28-inicio-treinando.png" width="200" alt="Início com treino aberto"><br><sub><b>Treino em andamento no início</b></sub></td>
+  </tr>
 </table>
 
 ## ✨ Destaques
+
+### 🏠 Tudo em quatro abas
+- **Início:** o treino de hoje, a recuperação de cada músculo e os botões de semana, água e dieta numa tela só, sem rolar
+- **Treinos:** a semana com o coach, suas rotinas, os programas prontos e a biblioteca de exercícios
+- **Dieta:** o que você já comeu, o que falta para as metas, água e peso
+- **Progresso:** o relatório da semana, gráficos e recordes
 
 ### 🏋️ Personal no bolso
 - **Semana planejada:** o coach distribui os treinos da meta semanal pelos próximos 7 dias, alterna o foco e coloca o descanso onde a recuperação precisa, explicando o motivo de cada dia.
@@ -103,7 +115,7 @@ Divide a semana conforme os dias que você tem: **corpo inteiro** até 3 dias, *
 ### 🏋️ Treino ao vivo
 - Coluna "anterior" com o último treino e preenchimento automático
 - Tipos de série (aquecimento, drop, falha), RPE e supersets
-- **Timer de descanso** com 7 sons próprios (marimba, sino, cristal, suave, digital, ringue e gongo), contagem sonora nos 3 segundos finais e notificação minimalista: o tempo, a próxima série e uma barra fina. No Android 16 ela vira uma atualização ao vivo
+- **Timer de descanso** com 7 sons próprios (marimba, sino, cristal, suave, digital, ringue e gongo), contagem sonora nos 3 segundos finais e notificação minimalista: o tempo, a próxima série e uma barra fina. A partir do Android 16.1 ela é enviada como atualização ao vivo
 - Aviso de **recorde pessoal** na hora e calculadora de anilhas
 
 ### 📈 Progresso
@@ -114,7 +126,7 @@ Mapa de calor de frequência, volume semanal, séries por músculo, 1RM estimado
 
 ### 💧 Hidratação, widgets e integrações
 - Meta de água com lembretes inteligentes
-- **8 widgets** no tema e na cor do app: treino de hoje (já começa em um toque), descanso (contagem sem abrir o app), recuperação muscular, semana, dieta, água, volume por músculo e constância. A galeria em Ajustes coloca cada um na tela inicial
+- **8 widgets** no tema e na cor do app: treino de hoje (já começa em um toque), descanso (contagem sem abrir o app), recuperação muscular, semana, dieta, água, volume por músculo e constância. A galeria em Configurações coloca cada um na tela inicial
 - Envio dos treinos ao **Health Connect**, para o GymRats e outros apps fazerem o check-in sozinhos
 
 ### 🎨 Feito para usar na academia

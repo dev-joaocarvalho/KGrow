@@ -1,6 +1,9 @@
 package com.kgrow.app.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -10,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -27,6 +31,7 @@ import androidx.compose.ui.unit.dp
 
 private val TOP_FADE = 44.dp
 private val BOTTOM_FADE = 64.dp
+private val SIDE_FADE = 36.dp
 
 /** Curva suave: o conteúdo some sem deixar uma linha de corte. */
 private fun fadeStops(strength: Float, reversed: Boolean): Array<Pair<Float, Color>> {
@@ -68,6 +73,29 @@ fun Modifier.fadingEdges(top: () -> Float, bottom: () -> Float, dock: Dp = 0.dp)
             drawRect(Brush.verticalGradient(*fadeStops(b, true), startY = size.height - h, endY = size.height), Offset(0f, size.height - h), Size(size.width, h), blendMode = BlendMode.DstIn)
         }
     }
+
+/** O mesmo para uma fileira que rola para o lado: o último item desaparece em vez de ser cortado. */
+@Composable
+fun Modifier.fadingSides(state: ScrollableState): Modifier {
+    val left = animateFloatAsState(if (state.canScrollBackward) 1f else 0f, label = "left")
+    val right = animateFloatAsState(if (state.canScrollForward) 1f else 0f, label = "right")
+    return graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        val w = SIDE_FADE.toPx().coerceAtMost(size.width / 3)
+        if (left.value > 0f) drawRect(Brush.horizontalGradient(*fadeStops(left.value, false), startX = 0f, endX = w), size = Size(w, size.height), blendMode = BlendMode.DstIn)
+        if (right.value > 0f) drawRect(
+            Brush.horizontalGradient(*fadeStops(right.value, true), startX = size.width - w, endX = size.width),
+            Offset(size.width - w, 0f), Size(w, size.height), blendMode = BlendMode.DstIn,
+        )
+    }
+}
+
+/** Fileira que rola para o lado, sumindo aos poucos nas pontas. */
+@Composable
+fun Modifier.sideScroll(): Modifier {
+    val state = rememberScrollState()
+    return fadingSides(state).horizontalScroll(state)
+}
 
 /** Quanto da lista está escondido acima, de 0 a 1. */
 private fun LazyListState.hiddenAbove(range: Float): Float =

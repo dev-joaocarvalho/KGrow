@@ -6,6 +6,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -51,7 +52,8 @@ fun ProgramsScreen(vm: AppViewModel, nav: NavHostController) {
                 )
             }
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val chips = rememberLazyListState()
+                LazyRow(Modifier.fadingSides(chips), chips, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(filters.size) { i -> AppChip(filter == i, { filter = i }, label = { Text(filters[i]) }) }
                 }
             }

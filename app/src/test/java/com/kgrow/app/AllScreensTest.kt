@@ -45,7 +45,7 @@ class AllScreensTest {
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) { KGrowTheme(settings) { KGrowApp(vm) } }
         }
         val routes = listOfNotNull(
-            null to "inicio", Routes.HYPERTROPHY to "coach", Routes.PROGRESS to "progresso", Routes.EXERCISES to "exercicios",
+            null to "inicio", Routes.TODAY to "hoje", Routes.RECOVERY to "recuperacao", Routes.HYPERTROPHY to "coach", Routes.PROGRESS to "progresso", Routes.EXERCISES to "exercicios",
             Routes.exercise("lat_pulldown") to "exercicio", Routes.exercise("hip_thrust") to "exercicio2", Routes.ROUTINES to "treinos", Routes.PROGRAMS to "programas",
             Routes.WATER to "agua", Routes.GYM to "academia", Routes.NUTRITION to "nutricao", Routes.DIET_CALC to "dieta", Routes.BODY to "corpo",
             Routes.HISTORY to "historico", Routes.SETTINGS to "ajustes", Routes.WIDGETS to "widgets", Routes.exerciseEdit("new") to "novo-exercicio", Routes.routine("new") to "nova-rotina",

@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -82,7 +83,8 @@ fun HypertrophyScreen(vm: AppViewModel, nav: NavHostController) {
             item(key = "volume") { WeeklyVolumeCard(data.workouts, settings, { vm.exercise(it, data) }) }
             item(key = "rank_title") { SectionTitle("Melhores exercícios por músculo") }
             item(key = "chips") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val chips = rememberLazyListState()
+                LazyRow(Modifier.fadingSides(chips), chips, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(rankMuscles) { m ->
                         AppChip(
                             muscle == m, { muscle = m },

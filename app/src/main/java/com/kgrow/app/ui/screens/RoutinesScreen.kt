@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,6 +37,8 @@ import com.kgrow.app.ui.theme.TagColors
 @Composable
 fun RoutinesScreen(vm: AppViewModel, nav: NavHostController) {
     val data by vm.data.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val coach = rememberCoachDay(vm, data, settings)
     val sp = LocalSpacing.current
     var newFolder by remember { mutableStateOf(false) }
     var renameFolder by remember { mutableStateOf<String?>(null) }
@@ -60,6 +63,8 @@ fun RoutinesScreen(vm: AppViewModel, nav: NavHostController) {
             contentPadding = PaddingValues(start = sp.screen, end = sp.screen, bottom = 24.dp + LocalBottomInset.current),
             verticalArrangement = Arrangement.spacedBy(sp.gap),
         ) {
+            item { WeekPlanCard(coach.week, onOpenToday = { nav.open(Routes.TODAY) }) }
+            if (!settings.gymConfigured) item { GymSetupCard { nav.open(Routes.GYM) } }
             item {
                 // No topo, e não num botão flutuante: em celular pequeno ele cobria o "Iniciar" da primeira rotina
                 Row(horizontalArrangement = Arrangement.spacedBy(sp.gap)) {
@@ -71,16 +76,12 @@ fun RoutinesScreen(vm: AppViewModel, nav: NavHostController) {
                 }
             }
             item {
-                AppCard(onClick = { nav.open(Routes.PROGRAMS) }, color = MaterialTheme.colorScheme.primaryContainer) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconBadge(Icons.Outlined.AutoAwesome)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Programas prontos", style = MaterialTheme.typography.titleMedium)
-                            Text("Hipertrofia 3, 4 ou 5 dias · Shape em V", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.primary)
-                    }
+                AppCard(padding = 0.dp) {
+                    Spacer(Modifier.height(4.dp))
+                    MenuRow(Icons.Outlined.AutoAwesome, "Programas prontos", "Hipertrofia 3, 4 ou 5 dias · Shape em V") { nav.open(Routes.PROGRAMS) }
+                    MenuRow(Icons.AutoMirrored.Outlined.MenuBook, "Exercícios", "Desenho, passo a passo e nota de cada um") { nav.open(Routes.EXERCISES) }
+                    MenuRow(Icons.Outlined.Science, "Guia de hipertrofia", "Seu ciclo, suas regras e os estudos") { nav.open(Routes.HYPERTROPHY) }
+                    Spacer(Modifier.height(4.dp))
                 }
             }
             groups.forEach { (folder, routines) ->

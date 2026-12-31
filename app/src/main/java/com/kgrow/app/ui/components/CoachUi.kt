@@ -54,8 +54,8 @@ fun CheckInChip(checkIn: CheckIn?, onClick: () -> Unit) {
     ) {
         Icon(if (checkIn == null) Icons.Outlined.FavoriteBorder else Icons.Outlined.Favorite, null, Modifier.size(15.dp), tint = c)
         Spacer(Modifier.width(6.dp))
-        Text(
-            if (checkIn == null) "Como você está hoje? Check-in de 10 s" else "Check-in: ${r!!.label}",
+        FitText(
+            if (checkIn == null) "Como você está hoje?" else "Check-in: ${r!!.label}",
             style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
             color = if (checkIn == null) MaterialTheme.colorScheme.onSurface else c,
         )
@@ -200,7 +200,7 @@ private fun ScoreRing(score: Int) {
 
 /** Selo compacto da semana do ciclo. */
 @Composable
-fun CycleChip(c: CycleWeek) {
+fun CycleChip(c: CycleWeek, short: Boolean = false) {
     val color = if (c.deload) VShapeColor else MaterialTheme.colorScheme.primary
     Row(
         Modifier.clip(CircleShape).background(color.copy(alpha = 0.14f)).padding(horizontal = 12.dp, vertical = 7.dp),
@@ -209,7 +209,7 @@ fun CycleChip(c: CycleWeek) {
         Icon(if (c.deload) Icons.Outlined.Spa else Icons.Outlined.Timeline, null, Modifier.size(15.dp), tint = color)
         Spacer(Modifier.width(6.dp))
         Text(
-            if (c.deload) "Deload · reserva 3–4" else "Ciclo ${c.week}/${c.length} · reserva ${c.rirTarget}",
+            (if (c.deload) "Deload" else "Ciclo ${c.week}/${c.length}") + if (short) "" else " · reserva ${if (c.deload) "3–4" else c.rirTarget}",
             style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = color,
         )
     }
