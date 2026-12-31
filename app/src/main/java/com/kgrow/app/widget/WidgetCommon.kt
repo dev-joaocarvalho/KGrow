@@ -31,8 +31,10 @@ import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
+import androidx.glance.layout.Column
 import androidx.glance.layout.ContentScale
 import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.text.FontWeight
@@ -116,6 +118,12 @@ internal fun PillButton(text: String, bg: Color, fg: Color, action: Action, modi
     ) {
         WText(text, fg, 13.sp, bold = true)
     }
+}
+
+/** Linhas de uma lista. O Android joga fora o que passa de 10 itens numa coluna, então elas vão em grupos. */
+@Composable
+internal fun <T> WidgetLines(items: List<T>, line: @Composable (T) -> Unit) {
+    items.chunked(8).forEach { group -> Column(GlanceModifier.fillMaxWidth()) { group.forEach { line(it) } } }
 }
 
 /** Altura que o texto ocupa a mais quando a letra do celular é grande. */

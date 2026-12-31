@@ -153,6 +153,32 @@ class LogicTest {
         }
     }
 
+    /** De madrugada, de manhã ou à noite: o cartão do dia e a semana do coach decidem a mesma coisa. */
+    @Test fun `o treino de hoje e o mesmo no cartao e na semana a qualquer hora`() {
+        val rnd = Random(7)
+        val midnight = LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val names = all.filter { it.type == ExerciseType.WEIGHT_REPS }
+        var withHour = 0
+        repeat(120) { round ->
+            val at = midnight + listOf(10, 7 * 60, 12 * 60, 18 * 60 + 5, 23 * 60 + 40)[round % 5] * 60_000L
+            val s = Settings(weeklyGoal = rnd.nextInt(3, 7), experience = Experience.entries.random(rnd))
+            // Treinos de ontem e anteontem, para a recuperação estar no meio do caminho
+            val history = List(rnd.nextInt(1, 4)) { i ->
+                val start = midnight - i * day - rnd.nextLong(1, 10) * 3_600_000
+                Workout(name = "X", startedAt = start, endedAt = start + 3_600_000, exercises = names.shuffled(rnd).take(6).map { WorkoutExercise(exerciseId = it.id, sets = List(4) { set(40.0, 10) }) })
+            }
+            val card = DailyPlanner.plans(history, all, s, at).first()
+            val today = WeekPlanner.plan(history, all, s, now = at).first()
+            if (card.restRecommended) assertTrue("rodada $round: cartão pede descanso e a semana pede treino", today.rest)
+            today.plan?.let { assertEquals("rodada $round: treinos diferentes", it.template, card.template) }
+            // O anel mostra a recuperação de agora: o texto só diz "recuperado" sem hora se já for verdade agora
+            val seen = Recovery.compute(history, { byId[it] }, at, s.recoveryFactor())
+            if (card.template.focus.all { (seen[it]?.percent ?: 1f) < 0.95f }) assertFalse("rodada $round: ${card.reason}", Regex("recuperados?( ·|$)").containsMatchIn(card.reason))
+            if (Regex("recuperados? às \\d+h").containsMatchIn(card.reason)) withHour++
+        }
+        assertTrue("nenhuma rodada testou a hora do treino", withHour > 0)
+    }
+
     @Test fun `todo exercicio tem dados completos`() {
         assertEquals("ids repetidos", all.size, all.map { it.id }.toSet().size)
         assertEquals("nomes repetidos", all.size, all.map { it.name.lowercase() }.toSet().size)

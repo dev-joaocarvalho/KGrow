@@ -325,21 +325,49 @@ object DailyPlanner {
             if (s.weeklyGoal == 5) listOf(DayTemplate.UPPER) else emptyList()
     }
 
-    /** Planos para hoje, do mais indicado para o menos indicado. */
+    /**
+     * Planos para hoje, do mais indicado para o menos indicado. A recuperação é a do horário em que a pessoa treina:
+     * às 7h, quem treina às 18h precisa saber se vai treinar hoje, e a semana do coach responde o mesmo.
+     */
     fun plans(
         workouts: List<Workout>,
         all: List<Exercise>,
         settings: Settings,
         now: Long = System.currentTimeMillis(),
         body: List<BodyEntry> = emptyList(),
-        /** Análise do coach já pronta (a semana planejada reaproveita a dos dados reais). */
-        adaptation: Adaptation? = null,
         /** Check-in de hoje: sono, energia e dor ajustam o volume. */
         checkIn: CheckIn? = null,
+    ): List<DailyPlan> = plansAt(
+        trainingTime(workouts, now.toLocalDate(), now), workouts, all, settings, body,
+        Adaptive.analyze(workouts, all.associateBy { it.id }, body, now, settings), checkIn, seenAt = now,
+    )
+
+    /** Quando a pessoa deve treinar em [date]: na hora do último treino, ou às 18h, e nunca antes de [now]. */
+    fun trainingTime(workouts: List<Workout>, date: java.time.LocalDate, now: Long): Long {
+        val zone = java.time.ZoneId.systemDefault()
+        val hour = workouts.maxByOrNull { it.startedAt }?.let { java.time.Instant.ofEpochMilli(it.startedAt).atZone(zone).hour } ?: 18
+        return date.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli().coerceAtLeast(now)
+    }
+
+    /** Os planos num instante exato, com a análise do coach já pronta (a semana reaproveita a dos dados reais). */
+    fun plansAt(
+        now: Long,
+        workouts: List<Workout>,
+        all: List<Exercise>,
+        settings: Settings,
+        body: List<BodyEntry>,
+        adapt: Adaptation,
+        checkIn: CheckIn?,
+        /** Quando a pessoa lê o plano: se um músculo só fica pronto até a hora do treino, o texto diz a hora. */
+        seenAt: Long = now,
     ): List<DailyPlan> {
         val byId = all.associateBy { it.id }
         val resolve: (String) -> Exercise? = { byId[it] }
-        val adapt = adaptation ?: Adaptive.analyze(workouts, byId, body, now, settings)
+        val seen = if (seenAt == now) null else Recovery.compute(workouts, resolve, seenAt, settings.recoveryFactor())
+        fun reasonFor(t: DayTemplate, rec: Map<MuscleGroup, MuscleRecovery>, week: Map<MuscleGroup, Double>, targets: Map<MuscleGroup, IntRange>): String {
+            val later = seen != null && t.focus.any { (rec[it]?.percent ?: 1f) >= READY && (seen[it]?.percent ?: 1f) < READY }
+            return reasonFor(t, rec, week, targets, if (later) " às ${java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).hour}h" else "")
+        }
         val recovery = Recovery.compute(workouts, resolve, now, settings.recoveryFactor())
         val cycle = Periodization.current(workouts, settings, now)
         val targets = Hypertrophy.weeklyTargets(settings)
@@ -388,11 +416,14 @@ object DailyPlanner {
         }
     }
 
-    private fun reasonFor(t: DayTemplate, rec: Map<MuscleGroup, MuscleRecovery>, week: Map<MuscleGroup, Double>, targets: Map<MuscleGroup, IntRange>): String {
-        val ready = t.focus.filter { (rec[it]?.percent ?: 1f) >= 0.95f }
+    /** A partir daqui o músculo conta como recuperado no texto do plano. */
+    private const val READY = 0.95f
+
+    private fun reasonFor(t: DayTemplate, rec: Map<MuscleGroup, MuscleRecovery>, week: Map<MuscleGroup, Double>, targets: Map<MuscleGroup, IntRange>, time: String): String {
+        val ready = t.focus.filter { (rec[it]?.percent ?: 1f) >= READY }
         val behind = t.focus.filter { m -> (week[m] ?: 0.0) < (targets[m]?.first ?: 0) }
         val parts = mutableListOf<String>()
-        if (ready.isNotEmpty()) parts += ready.joinToString(", ") { it.label.lowercase() }.replaceFirstChar { it.uppercase() } + if (ready.size == 1) " recuperado" else " recuperados"
+        if (ready.isNotEmpty()) parts += ready.joinToString(", ") { it.label.lowercase() }.replaceFirstChar { it.uppercase() } + (if (ready.size == 1) " recuperado" else " recuperados") + time
         if (behind.isNotEmpty()) parts += "abaixo da meta semanal: " + behind.joinToString(", ") { it.label.lowercase() }
         return if (parts.isEmpty()) t.subtitle else parts.joinToString(" · ")
     }

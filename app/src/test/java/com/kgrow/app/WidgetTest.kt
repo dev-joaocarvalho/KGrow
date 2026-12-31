@@ -87,6 +87,21 @@ class WidgetTest {
         sheet("vazio", ::usual, 2)
     }
 
+    /** Esticado na tela inicial, nada some: o Android descarta sem avisar o que passa de 10 itens numa coluna. */
+    @Test fun `esticado o widget continua inteiro`() {
+        repo.updateData { AppData() }
+        for ((w, h) in listOf(260 to 314, 340 to 420, 400 to 600)) {
+            WidgetKind.entries.forEach { k ->
+                org.robolectric.shadows.ShadowLog.clear()
+                val (bmp, texts) = draw(k, w, h)
+                val cut = org.robolectric.shadows.ShadowLog.getLogs().filter { "Truncated" in it.msg.orEmpty() }
+                assertTrue("$k em $w x $h perdeu itens: ${cut.map { it.msg }}", cut.isEmpty())
+                if (k == WidgetKind.TODAY) assertTrue("sem o botão em $w x $h: $texts", "Começar" in texts)
+                if (h == 420) File(out, "alto-${k.name.lowercase()}.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+        }
+    }
+
     @Test fun `treino em andamento e descanso aparecem na hora`() {
         val plan = todayPlan(repo.data.value, profile)!!
         repo.updateData { it.copy(active = DailyPlanner.toWorkout(plan)) }

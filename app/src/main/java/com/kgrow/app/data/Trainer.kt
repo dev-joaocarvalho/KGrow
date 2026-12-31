@@ -1,7 +1,6 @@
 package com.kgrow.app.data
 
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -91,8 +90,7 @@ object WeekPlanner {
         /** Check-in de hoje: num dia muito ruim o plano da semana também pede descanso. */
         checkIn: CheckIn? = null,
     ): List<PlannedDay> {
-        val zone = ZoneId.systemDefault()
-        val today = LocalDate.now(zone)
+        val today = now.toLocalDate()
         val weekStart = settings.startOfWeek(today)
         val doneThisWeek = workouts.count { !it.startedAt.toLocalDate().isBefore(weekStart) && it.startedAt.toLocalDate().isBefore(today) }
         val trainedToday = workouts.any { it.startedAt.toLocalDate() == today }
@@ -109,9 +107,7 @@ object WeekPlanner {
             val date = today.plusDays(i.toLong())
             val dayWeek = settings.startOfWeek(date)
             if (dayWeek != currentWeek) { currentWeek = dayWeek; sessionsInWeek = 0 }
-            // Horário típico de treino: o mesmo da última sessão, ou 18h
-            val hour = workouts.maxByOrNull { it.startedAt }?.let { java.time.Instant.ofEpochMilli(it.startedAt).atZone(zone).hour } ?: 18
-            val at = date.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli().coerceAtLeast(now)
+            val at = DailyPlanner.trainingTime(workouts, date, now)
 
             if (i == 0 && trainedToday) {
                 out += PlannedDay(date, null, "Treino de hoje feito. Agora é recuperar: proteína, água e sono.")
@@ -120,7 +116,7 @@ object WeekPlanner {
             }
             val daysLeft = java.time.temporal.ChronoUnit.DAYS.between(date, currentWeek.plusDays(7)).toInt()
             val needed = (settings.weeklyGoal - sessionsInWeek).coerceAtLeast(0)
-            val options = DailyPlanner.plans(simulated, all, settings, at, body, adapt, checkIn.takeIf { i == 0 })
+            val options = DailyPlanner.plansAt(at, simulated, all, settings, body, adapt, checkIn.takeIf { i == 0 }, seenAt = if (i == 0) now else at)
             // Hoje segue o cartão do treino do dia; nos outros dias alterna o foco da semana
             val best = if (i == 0) options.firstOrNull()
             else options.firstOrNull { it.template !in usedTemplates.takeLast(2) && it.template !in usedTemplates.takeLast(3).filter { t -> t.legs && settings.split == Split.UPPER_LOWER } }

@@ -568,8 +568,9 @@ else "Mapa do corpo: recuperando " + waiting.joinToString { "${it.muscle.label} 
 fun RecoverySummary(recovery: Map<MuscleGroup, MuscleRecovery>, onClick: () -> Unit) {
     val list = tracked(recovery)
     val waiting = list.filter { !it.ready }.sortedBy { it.percent }
-    AppCard(onClick = onClick, padding = 14.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    val line = with(androidx.compose.ui.platform.LocalDensity.current) { 14.5.sp.toDp() }
+    val header: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             FitText("Recuperação muscular", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.width(8.dp))
             Text(
@@ -578,36 +579,49 @@ fun RecoverySummary(recovery: Map<MuscleGroup, MuscleRecovery>, onClick: () -> U
             )
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            val line = with(density) { 14.5.sp.toDp() }
-            // Cabe "Panturrilha 100%" inteiro, para todas as linhas saírem com a mesma letra
-            val column = with(density) { 12.sp.toDp() } * 8.7f
-            val room = maxHeight - 10.dp
-            val wide = maxWidth
-            when {
-                room >= line * 5 -> Row(Modifier.fillMaxSize().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val columns = if (room >= line * 10) 1 else 2
-                    val map = minOf(room * 1.04f, wide - column * columns - 14.dp * columns, wide * 0.6f)
-                    if (map >= 56.dp) {
-                        val appear = remember { Animatable(0f) }
-                        LaunchedEffect(Unit) { appear.animateTo(1f, tween(900, easing = FastOutSlowInEasing)) }
-                        BodyMap(Modifier.width(map).fillMaxHeight().semantics { contentDescription = mapDescription(waiting) }) { m ->
-                            // Quem já está pronto fica suave, para o olho ir direto no que ainda recupera
-                            recovery[m]?.let { r -> recoveryColor(r.percent).copy(alpha = (if (r.ready) 0.62f else 1f) * appear.value) }
-                        }
-                        Spacer(Modifier.width(14.dp))
+    }
+    AppCard(onClick = onClick, padding = 14.dp) {
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.CenterStart) {
+            // Sem espaço para mais nada, o título fica no meio do cartão
+            if (maxHeight < line * 2.4f + 10.dp) header() else Column(Modifier.fillMaxSize()) {
+                header()
+                RecoveryBody(recovery, list, waiting, line, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** O que couber na altura: o mapa com todos os músculos, ou só os três mais cansados. */
+@Composable
+private fun RecoveryBody(recovery: Map<MuscleGroup, MuscleRecovery>, list: List<MuscleRecovery>, waiting: List<MuscleRecovery>, line: androidx.compose.ui.unit.Dp, modifier: Modifier) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        // Cabe "Panturrilha 100%" inteiro, para todas as linhas saírem com a mesma letra
+        val column = with(density) { 12.sp.toDp() } * 8.7f
+        val room = maxHeight - 10.dp
+        val wide = maxWidth
+        when {
+            room >= line * 5 -> Row(Modifier.fillMaxSize().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                val columns = if (room >= line * 10) 1 else 2
+                val map = minOf(room * 1.04f, wide - column * columns - 14.dp * columns, wide * 0.6f)
+                if (map >= 56.dp) {
+                    val appear = remember { Animatable(0f) }
+                    LaunchedEffect(Unit) { appear.animateTo(1f, tween(900, easing = FastOutSlowInEasing)) }
+                    BodyMap(Modifier.width(map).fillMaxHeight().semantics { contentDescription = mapDescription(waiting) }) { m ->
+                        // Quem já está pronto fica suave, para o olho ir direto no que ainda recupera
+                        recovery[m]?.let { r -> recoveryColor(r.percent).copy(alpha = (if (r.ready) 0.62f else 1f) * appear.value) }
                     }
-                    Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        list.chunked(list.size / columns).forEach { part ->
-                            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceEvenly) { part.forEach { RecoveryLine(it) } }
-                        }
+                    Spacer(Modifier.width(14.dp))
+                }
+                Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    list.chunked(list.size / columns).forEach { part ->
+                        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceEvenly) { part.forEach { RecoveryLine(it) } }
                     }
                 }
-                room >= line -> Row(Modifier.fillMaxSize().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    waiting.take(3).forEach { Box(Modifier.weight(1f)) { RecoveryLine(it) } }
-                    if (waiting.isEmpty()) FitText("Corpo inteiro pronto para treinar", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+            }
+            else -> Row(Modifier.fillMaxSize().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                waiting.take(3).forEach { Box(Modifier.weight(1f)) { RecoveryLine(it) } }
+                if (waiting.isEmpty()) FitText("Corpo inteiro pronto para treinar", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

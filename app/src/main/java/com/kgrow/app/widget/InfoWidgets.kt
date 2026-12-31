@@ -62,7 +62,7 @@ class TodayWidget : DataWidget() {
                 val fit = if (compact) 0 else ((size.height.value - 28 - 62 * context.textScale() - 8 - 46) / 22).toInt()
                 if (plan != null && !rest && fit > 0) {
                     Spacer(GlanceModifier.height(8.dp))
-                    plan.exercises.take(fit.coerceAtMost(8)).forEach { e ->
+                    WidgetLines(plan.exercises.take(fit.coerceAtMost(8))) { e ->
                         Row(GlanceModifier.fillMaxWidth().height(22.dp), verticalAlignment = Alignment.CenterVertically) {
                             WText(e.exercise.name, pal.text, 13.sp, modifier = GlanceModifier.defaultWeight())
                             WText("${e.sets} × ${e.prescription.repsLow}–${e.prescription.repsHigh}", pal.sub, 12.sp)
@@ -112,7 +112,7 @@ class RecoveryWidget : DataWidget() {
                     val tired = tracked.filter { !it.ready }.sortedBy { it.percent }
                     val fit = ((size.height.value - 28 - 46 * context.textScale()) / 20).toInt().coerceIn(1, 7)
                     if (tired.isEmpty()) WText("Tudo pronto para treinar", pal.sub, 12.sp, maxLines = 2)
-                    else tired.take(fit).forEach { r ->
+                    else WidgetLines(tired.take(fit)) { r ->
                         Row(GlanceModifier.fillMaxWidth().height(20.dp), verticalAlignment = Alignment.CenterVertically) {
                             WText(r.muscle.label, pal.text, 12.sp, modifier = GlanceModifier.defaultWeight())
                             WText("${(r.percent * 100).roundToInt()}%", pal.legible(com.kgrow.app.ui.components.recoveryColor(r.percent)), 12.sp, bold = true)

@@ -70,8 +70,7 @@ private fun VolumeContent(data: AppData, s: Settings) {
                 }
             }
             Spacer(GlanceModifier.height(8.dp))
-            targets.keys.take(rows).forEach { m ->
-                val target = targets[m] ?: return@forEach
+            WidgetLines(targets.entries.take(rows)) { (m, target) ->
                 val v = done[m] ?: 0.0
                 val max = (target.last * 1.35).coerceAtLeast(v + 1)
                 val status = Hypertrophy.weeklyStatus(v, target)
