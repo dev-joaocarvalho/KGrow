@@ -79,12 +79,12 @@ abre; foto 4-reaberto
 [ -n "$(acha "Começar treino")" ] || { vivo "reabrir o app"; echo "::error::Depois de reabrir, o plano não está lá"; status=1; }
 
 etapa "Passeio pelas telas"
-toca "Exercícios" && foto 5-exercicios
-toca "Treinos" && foto 6-treinos
+toca "Treinos" && foto 6-treinos && toca "Exercícios" && foto 5-exercicios && toca "Voltar"
+toca "Dieta" && foto 7-dieta
 toca "Progresso" && foto 7-progresso
 
 etapa "Widget na tela inicial"
-if toca "Início" && toca "Ajustes" && VEZES=14 toca "Widgets" && foto 11-galeria-de-widgets && toca "Adicionar"; then
+if toca "Início" && toca "Configurações" && VEZES=14 toca "Widgets" && foto 11-galeria-de-widgets && toca "Adicionar"; then
   # O botão desta janela é do Android e muda de nome conforme a versão
   for b in "Add to home screen" "Add automatically" "ADD AUTOMATICALLY" "Add"; do
     [ -n "$(acha "$b")" ] && { foto 12-pedido-do-widget; toca "$b"; break; }
