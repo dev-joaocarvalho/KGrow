@@ -133,6 +133,14 @@ object RestController {
         else set(r.copy(endsAt = ends, total = (r.total + deltaSec).coerceAtLeast(1)))
     }
 
+    /** Troca o texto da próxima série sem mexer no tempo. */
+    fun updateNext(next: String) {
+        val r = _state.value ?: return
+        if (r.next == next) return
+        // Nos segundos finais a contagem sonora já começou: só o texto muda, sem recomeçar o som
+        if (ticking) _state.value = r.copy(next = next) else set(r.copy(next = next))
+    }
+
     fun skip() {
         job?.cancel()
         _state.value = null

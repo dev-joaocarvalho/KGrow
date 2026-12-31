@@ -105,6 +105,30 @@ class FlowTest {
         wait("Resumo do treino"); tapIcon("Voltar"); wait("Recuperação muscular")
     }
 
+    /** Primeiro treino da pessoa: o peso já vem posto, e a resposta no fim da série muda a próxima na hora. */
+    @Test fun marcarOEsforcoAcertaAProximaSerie() {
+        onboarded { it.copy(autoStartRest = false) }; tap("Começar treino"); wait("Concluir")
+        fun sets() = repo.data.value.active!!.exercises.first().sets
+        val work = sets().indexOfFirst { it.type != SetType.WARMUP }
+        assertTrue("todas as séries já têm peso", sets().all { it.weight != null })
+        val kg = sets()[work].weight!!
+        repeat(work + 1) { i ->
+            rule.waitUntilAtLeastOneExists(hasContentDescription("Concluir série"), 15_000)
+            rule.onAllNodesWithContentDescription("Concluir série").onFirst().performScrollTo().performClick()
+            rule.waitUntil(15_000) { sets()[i].done }
+        }
+        wait("Quantas repetições ainda dava?")
+        rule.onNodeWithContentDescription("Sobraram 5 ou mais").performScrollTo().performClick()
+        rule.waitUntil(15_000) { sets()[work + 1].weight!! > kg }
+        wait("próxima sobe para", substring = true)
+        assertEquals("a série feita fica como foi", kg, sets()[work].weight!!, 0.0)
+        // Um toque na resposta reabre a pergunta
+        rule.onNodeWithText("próxima sobe para", substring = true).performScrollTo().performClick()
+        wait("Quantas repetições ainda dava?")
+        rule.onNodeWithContentDescription("Até a falha").performScrollTo().performClick()
+        rule.waitUntil(15_000) { sets()[work + 1].weight!! <= kg }
+    }
+
     /** Começar e pular o descanso bem rápido fechava o app em alguns celulares. */
     @Test fun descansoLigaEDesligaSemFechar() {
         onboarded()

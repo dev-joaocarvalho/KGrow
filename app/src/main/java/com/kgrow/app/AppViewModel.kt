@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -93,15 +92,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun restFor(exerciseId: String, override: Int?): Int = override ?: d.exerciseRest[exerciseId]
-        ?: (if (s.smartRest) exercise(exerciseId)?.let { Hypertrophy.prescription(it)?.restSec } else null)
+        ?: (if (s.smartRest) exercise(exerciseId)?.let { Hypertrophy.prescription(it, s)?.restSec } else null)
         ?: s.defaultRest
 
     /** Preenche as séries ainda não feitas com a carga e as repetições sugeridas. */
-    fun applySuggestion(exId: String, weightKg: Double?, reps: Int?) = updateExercise(exId) { ex ->
-        ex.copy(sets = ex.sets.map { set ->
-            if (set.done || set.type == SetType.WARMUP) set
-            else set.copy(weight = weightKg ?: set.weight, reps = reps ?: set.reps)
-        })
+    fun applySuggestion(exId: String, sug: LoadSuggestion) = updateExercise(exId) { ex ->
+        exercise(ex.exerciseId)?.let { ex.copy(sets = Autoload.fill(it, ex.sets, sug, s)) } ?: ex
+    }
+
+    /**
+     * A sugestão do coach para as séries de um exercício que está entrando no treino. Fica de fora quando a pessoa
+     * desligou o coach ou quando ela mesma montou uma pirâmide da última vez: aí valem os pesos dela, série a série.
+     */
+    private fun suggestionFor(info: Exercise?, range: String): LoadSuggestion? {
+        if (info == null || !s.hypertrophyCoach || !s.prefillFromPrevious) return null
+        val last = previousSets(info.id, d.workouts).filter { it.type != SetType.WARMUP }
+        if (last.mapNotNull { it.weight }.distinct().size > 1 && last.none { it.auto }) return null
+        return Hypertrophy.nextLoad(info, d.workouts, s, repRangeOf(range))
+    }
+
+    /** Marca quantas repetições ainda dava e já acerta o que falta do treino. */
+    fun markEffort(exId: String, setId: String, effort: Effort) {
+        editSet(exId, setId) { it.copy(effort = effort, rpe = effort.rpe) }
+        retune(exId)
+    }
+
+    private fun retune(exId: String) {
+        updateActive { w -> Autoload.retune(w, exId, d.workouts, { exercise(it) }, s) }
+        // O descanso já em andamento mostra a próxima série com o peso novo
+        if (rest.value != null) RestController.updateNext(nextUp(exId))
     }
 
     // ---------- Rotinas ----------
@@ -165,7 +184,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startPlan(plan: DailyPlan) {
         if (d.active != null) return
-        repo.updateData { it.copy(active = DailyPlanner.toWorkout(plan)) }
+        repo.updateData { it.copy(active = DailyPlanner.toWorkout(plan, s)) }
     }
 
     fun startEmptyWorkout() {
@@ -178,12 +197,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val exercises = routine.exercises.map { re ->
             val prev = previousSets(re.exerciseId, d.workouts).filter { it.type != SetType.WARMUP }
             var normalIdx = 0
-            WorkoutExercise(
+            val info = exercise(re.exerciseId)
+            val range = info?.let { Hypertrophy.repRangeFor(it, re.repRange, s) } ?: re.repRange
+            val base = WorkoutExercise(
                 exerciseId = re.exerciseId,
                 notes = re.notes,
                 restSeconds = re.restSeconds,
                 supersetGroup = re.supersetGroup,
-                repRange = re.repRange,
+                repRange = range,
                 sets = re.sets.map { ps ->
                     val p = if (ps.type != SetType.WARMUP) prev.getOrNull(normalIdx++) else null
                     val fill = s.prefillFromPrevious && p != null
@@ -196,6 +217,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 },
             )
+            val sug = suggestionFor(info, range)
+            if (info == null || sug == null) base
+            // O que a pessoa fixou na rotina vale mais do que a sugestão
+            else base.copy(sets = Autoload.fill(info, base.sets, sug, s).zip(re.sets) { set, ps ->
+                if (ps.weight == null) set.copy(reps = ps.reps ?: set.reps) else set.copy(weight = ps.weight, reps = ps.reps ?: set.reps, auto = false)
+            })
         }
         repo.updateData { a ->
             a.copy(
@@ -209,7 +236,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (d.active != null) return
         val copy = w.copy(
             id = newId(), startedAt = System.currentTimeMillis(), endedAt = null, rating = 0, notes = "", plannedSets = 0,
-            exercises = w.exercises.map { ex -> ex.copy(id = newId(), sets = ex.sets.map { it.copy(id = newId(), done = false) }) },
+            exercises = w.exercises.map { ex ->
+                val sets = ex.sets.map { it.copy(id = newId(), done = false, rpe = null, effort = null, auto = false) }
+                val info = exercise(ex.exerciseId)
+                val sug = suggestionFor(info, ex.repRange)
+                ex.copy(id = newId(), sets = if (info != null && sug != null) Autoload.fill(info, sets, sug, s) else sets)
+            },
         )
         repo.updateData { it.copy(active = copy) }
     }
@@ -237,9 +269,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun addExercisesToActive(ids: List<String>) = updateActive { w ->
         w.copy(exercises = w.exercises + ids.map { id ->
             val prev = previousSets(id, d.workouts).filter { it.type != SetType.WARMUP }
-            val count = prev.size.coerceIn(1, 6).takeIf { prev.isNotEmpty() } ?: 3
-            WorkoutExercise(
+            val info = exercise(id)
+            val p = info?.takeIf { s.hypertrophyCoach }?.let { Hypertrophy.prescription(it, s) }
+            val count = prev.size.coerceIn(1, 6).takeIf { prev.isNotEmpty() } ?: p?.sets ?: 3
+            val range = if (p != null && info.type.usesReps) "${p.repsLow}-${p.repsHigh}" else ""
+            // O treino aberto também conta: na primeira vez, a força mostrada hoje já corrige a estimativa
+            val sug = suggestionFor(info, range)?.let { if (it.firstTime && info != null) Hypertrophy.nextLoad(info, d.workouts + w, s) else it }
+            val base = WorkoutExercise(
                 exerciseId = id,
+                repRange = range,
                 sets = List(count) { i ->
                     val p = prev.getOrNull(i)
                     if (s.prefillFromPrevious && p != null)
@@ -247,6 +285,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     else WorkoutSet()
                 },
             )
+            if (info != null && sug != null) base.copy(sets = Autoload.fill(info, base.sets, sug, s)) else base
         })
     }
 
@@ -269,8 +308,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val old = w.exercises.firstOrNull { it.id == exId } ?: return
         val newEx = exercise(newExerciseId) ?: return
         if (noEquipment) repo.updateSettings { it.copy(unavailableExercises = it.unavailableExercises + old.exerciseId) }
-        val p = Hypertrophy.prescription(newEx)
-        val sug = Hypertrophy.nextLoad(newEx, d.workouts, s)
+        val p = Hypertrophy.prescription(newEx, s)
+        val sug = Hypertrophy.nextLoad(newEx, d.workouts + w, s)?.takeIf { s.hypertrophyCoach }
         updateExercise(exId) { e ->
             e.copy(
                 exerciseId = newExerciseId,
@@ -278,9 +317,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 repRange = p?.let { "${it.repsLow}-${it.repsHigh}" } ?: e.repRange,
                 sets = e.sets.map { set ->
                     if (set.done) set
-                    else if (set.type == SetType.WARMUP) set.copy(weight = sug?.weightKg?.let { kg -> (kg * 0.6 / 2.5).roundToInt() * 2.5 }, reps = set.reps)
-                    else set.copy(weight = sug?.weightKg, reps = sug?.targetReps)
-                },
+                    else set.copy(weight = null, reps = if (set.type == SetType.WARMUP) set.reps else null, auto = false)
+                }.let { sets -> if (sug == null) sets else Autoload.fill(newEx, sets, sug, s) },
             )
         }
         val name = newEx.name
@@ -323,18 +361,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setExerciseNotesActive(exId: String, notes: String) = updateExercise(exId) { it.copy(notes = notes) }
     fun setExerciseRestActive(exId: String, sec: Int?) = updateExercise(exId) { it.copy(restSeconds = sec) }
 
-    fun addSet(exId: String) = updateExercise(exId) { ex ->
-        val last = ex.sets.lastOrNull()
-        ex.copy(sets = ex.sets + WorkoutSet(
-            type = if (last?.type == SetType.WARMUP) SetType.NORMAL else (last?.type ?: SetType.NORMAL),
-            weight = last?.weight, reps = last?.reps, durationSec = last?.durationSec, distanceKm = last?.distanceKm,
-        ))
+    fun addSet(exId: String) {
+        updateExercise(exId) { ex ->
+            val last = ex.sets.lastOrNull()
+            ex.copy(sets = ex.sets + WorkoutSet(
+                type = if (last?.type == SetType.WARMUP) SetType.NORMAL else (last?.type ?: SetType.NORMAL),
+                weight = last?.weight, reps = last?.reps, durationSec = last?.durationSec, distanceKm = last?.distanceKm,
+                auto = last?.auto == true,
+            ))
+        }
+        // A série extra já nasce com o peso acertado pela última que foi feita
+        retune(exId)
     }
 
     fun removeSet(exId: String, setId: String) = updateExercise(exId) { ex -> ex.copy(sets = ex.sets.filterNot { it.id == setId }) }
 
-    fun updateSet(exId: String, setId: String, block: (WorkoutSet) -> WorkoutSet) = updateExercise(exId) { ex ->
+    private fun editSet(exId: String, setId: String, block: (WorkoutSet) -> WorkoutSet) = updateExercise(exId) { ex ->
         ex.copy(sets = ex.sets.map { if (it.id == setId) block(it) else it })
+    }
+
+    /** Mudança feita à mão numa série: o peso digitado passa a ser da pessoa, e corrigir uma série já feita refaz as próximas. */
+    fun updateSet(exId: String, setId: String, block: (WorkoutSet) -> WorkoutSet) {
+        editSet(exId, setId) { old -> block(old).let { if (it.weight != old.weight) it.copy(auto = false) else it } }
+        val done = d.active?.exercises?.firstOrNull { it.id == exId }?.sets?.firstOrNull { it.id == setId }?.done == true
+        if (done) retune(exId)
     }
 
     fun toggleSetDone(exId: String, setId: String) {
@@ -344,14 +394,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val info = exercise(ex.exerciseId)
         val nowDone = !set.done
         val p = matchingPrevious(ex.sets, ex.sets.indexOf(set), previousSets(ex.exerciseId, d.workouts))
-        updateSet(exId, setId) {
+        editSet(exId, setId) {
             // Ao concluir com campos vazios, vale o valor da última vez, que é o que a tela mostra em cinza
             if (nowDone && p != null) it.copy(
                 done = true, weight = it.weight ?: p.weight, reps = it.reps ?: p.reps,
                 durationSec = it.durationSec ?: p.durationSec, distanceKm = it.distanceKm ?: p.distanceKm,
             )
-            else it.copy(done = nowDone)
+            else if (nowDone) it.copy(done = true)
+            // Desmarcou: a resposta era sobre uma série que não vale mais
+            else it.copy(done = false, effort = null, rpe = if (it.effort != null) null else it.rpe)
         }
+        retune(exId)
         if (!nowDone) return
         if (s.vibrate) vibrate(30)
 

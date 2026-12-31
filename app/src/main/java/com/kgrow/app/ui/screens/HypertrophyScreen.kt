@@ -102,7 +102,7 @@ fun HypertrophyScreen(vm: AppViewModel, nav: NavHostController) {
                 )
             }
             itemsIndexed(shown, key = { _, it -> "${muscle}_${it.first.id}" }) { i, (ex, r) ->
-                RankRow(i + 1, ex, r, used = ex.id in usage) { nav.open(Routes.exercise(ex.id)) }
+                RankRow(i + 1, ex, r, used = ex.id in usage, settings) { nav.open(Routes.exercise(ex.id)) }
             }
             if (ranking.size > 10) item(key = "more_$muscle") {
                 TextButton(onClick = { showAll = !showAll }, modifier = Modifier.fillMaxWidth()) {
@@ -225,8 +225,8 @@ private fun StudiesCard() {
 }
 
 @Composable
-private fun RankRow(pos: Int, ex: Exercise, r: HyperRating, used: Boolean, onClick: () -> Unit) {
-    val p = remember(ex.id) { Hypertrophy.prescription(ex) }
+private fun RankRow(pos: Int, ex: Exercise, r: HyperRating, used: Boolean, settings: Settings, onClick: () -> Unit) {
+    val p = remember(ex.id, settings) { Hypertrophy.prescription(ex, settings) }
     val medal = when (pos) { 1 -> Color(0xFFFFC53D); 2 -> Color(0xFFCBD5E1); 3 -> Color(0xFFD97706); else -> null }
     AppCard(onClick = onClick, padding = 12.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {

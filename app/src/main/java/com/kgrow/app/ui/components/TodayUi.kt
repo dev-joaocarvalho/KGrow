@@ -486,7 +486,8 @@ private fun PlanRow(n: Int, pe: PlannedExercise, settings: Settings, onClick: ()
         val w = pe.suggestion?.weightKg
         Column(horizontalAlignment = Alignment.End) {
             if (w != null) {
-                Text(settings.fmtWeight(w), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                // O "≈" avisa que é a estimativa da primeira vez, e não o peso que a pessoa já fez
+                Text((if (pe.suggestion.firstTime) "≈ " else "") + settings.fmtWeight(w), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                 pe.suggestion?.targetReps?.let { Text("$it reps", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             } else if (pe.suggestion?.firstTime == true) Text("novo", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = VShapeColor.legible())
         }

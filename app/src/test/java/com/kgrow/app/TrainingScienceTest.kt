@@ -90,6 +90,51 @@ class TrainingScienceTest {
 
     @Test fun `o treino cabe no tempo escolhido`() = verify(rows.filter { r -> r.minutes.any { it > r.s.sessionMinutes + 1 } }.map { "${it.key}: ${it.minutes.max()} min" })
 
+    /** Cada preferência de séries e de repetições, nos perfis que mais mudam o plano. */
+    private val styled by lazy {
+        val cases = SetStyle.entries.flatMap { a -> RepStyle.entries.map { b -> a to b } }.filter { it != SetStyle.IDEAL to RepStyle.VARIED }
+            .flatMap { (a, b) -> listOf(Experience.BEGINNER to 3, Experience.INTERMEDIATE to 4, Experience.ADVANCED to 5).map { (x, n) -> Settings(onboarded = true, setStyle = a, repStyle = b, experience = x, weeklyGoal = n, sessionMinutes = if (x == Experience.BEGINNER) 60 else 75) } }
+        cases.parallelStream().map { it to simulate(it, 4) }.toList()
+    }
+
+    private fun Settings.tag() = "${setStyle.name} ${repStyle.name} ${experience.name.take(5)} ${weeklyGoal}d"
+
+    @Test fun `as preferencias de series e repeticoes respeitam tempo e tetos`() = verify(styled.flatMap { (s, sim) ->
+        val cap = sim.workouts.flatMap { w -> muscleSets(listOf(w)) { byId[it] }.filterValues { it > DailyPlanner.SESSION_CAP + 0.5 }.map { "${s.tag()} ${it.key}: ${fmt(it.value)} séries num treino" } }
+        val time = sim.minutes.filter { it > s.sessionMinutes + 1 }.map { "${s.tag()}: $it min" }
+        val short = sim.workouts.filter { it.exercises.size < 3 }.map { "${s.tag()}: treino com ${it.exercises.size} exercícios" }
+        cap + time + short
+    })
+
+    @Test fun `mais series por exercicio aparece no treino e menos encurta`() {
+        fun perExercise(style: SetStyle, x: Experience) = styled.filter { (s, _) -> s.setStyle == style && s.repStyle == RepStyle.MEDIUM && s.experience == x }
+            .flatMap { it.second.workouts }.filter { !it.isDeload }.flatMap { it.exercises }.map { e -> e.sets.count { it.type != SetType.WARMUP } }.average()
+        Experience.entries.forEach { x ->
+            val (few, ideal, many) = SetStyle.entries.map { perExercise(it, x) }
+            println("SERIES $x: ${fmt(few)} ${fmt(ideal)} ${fmt(many)}")
+            assertTrue("$x: $few, $ideal, $many", few < ideal - 0.2 && many > ideal + 0.2)
+        }
+    }
+
+    @Test fun `o numero de series mostrado na escolha e o que o treino traz`() = verify(styled.mapNotNull { (s, sim) ->
+        val real = sim.workouts.filter { !it.isDeload }.flatMap { it.exercises }.map { e -> e.sets.count { it.type != SetType.WARMUP } }.average()
+        val label = Blueprint.setsLabel(s, s.setStyle)
+        val r = repRangeOf(label)!!
+        if (real < r.first - 0.5 || real > r.last + 0.5) "${s.tag()}: mostra $label, traz ${fmt(real)}" else null
+    })
+
+    @Test fun `a semana continua perto da faixa com as preferencias`() = verify(styled.filter { it.first.setStyle != SetStyle.FEW }.flatMap { (s, sim) ->
+        val weeks = listOf(1L, 2L)
+        val inWeeks = sim.workouts.filter { w -> weeks.any { k -> val d = w.startedAt.toLocalDate(); !d.isBefore(sim.start.plusWeeks(k)) && d.isBefore(sim.start.plusWeeks(k + 1)) } && !w.isDeload }
+        val sum = muscleSets(inWeeks) { byId[it] }
+        val t = Hypertrophy.weeklyTargets(s)
+        muscles.mapNotNull { m ->
+            val v = (sum[m] ?: 0.0) / weeks.size
+            // Uma ou duas séries abaixo ainda rende quase tudo; acima do teto não rende mais nada
+            if (v < t.getValue(m).first * 0.75 || v > t.getValue(m).last + 2) "${s.tag()} $m: ${fmt(v)} séries, meta ${t.getValue(m)}" else null
+        }
+    })
+
     @Test fun `as fichas se alternam na semana`() = verify(rows.filter { it.s.weeklyGoal in 3..5 }.mapNotNull { r ->
         val week = r.order.split(",")
         if (week.toSet().size != week.size) "${r.key}: ${r.order}" else null

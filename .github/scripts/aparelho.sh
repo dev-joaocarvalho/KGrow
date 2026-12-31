@@ -43,7 +43,13 @@ abre() { a shell monkey -p "$APP" -c android.intent.category.LAUNCHER 1 > /dev/n
 foto() { a exec-out screencap -p > "aparelho/$1.png"; }
 # Onde está um texto (ou a descrição de um ícone) na tela: x1 y1 x2 y2
 acha() {
-  a shell uiautomator dump /sdcard/tela.xml > /dev/null 2>&1
+  # Com a tela em movimento a leitura falha, e o arquivo antigo faria a busca passar direto pelo texto
+  local n
+  for n in 1 2 3 4; do
+    a shell rm -f /sdcard/tela.xml
+    a shell uiautomator dump /sdcard/tela.xml 2>&1 | grep -q "dumped to" && break
+    sleep 2
+  done
   a exec-out cat /sdcard/tela.xml | tr '>' '\n' | grep -F -e "text=\"$1\"" -e "content-desc=\"$1\"" | head -1 |
     sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p'
 }
@@ -57,8 +63,9 @@ toca() {
       a shell input tap $((($2 + $4) / 2)) $((($3 + $5) / 2)); sleep 2
       return 0
     fi
-    [ $i -gt 1 ] && a shell input swipe 384 850 384 550 400
-    sleep 1
+    # Devagar, para a lista parar onde o dedo solta
+    [ $i -gt 1 ] && a shell input swipe 384 850 384 550 900
+    sleep 2
   done
   vivo "tocar em $1"
   echo "::error::No APK final, não achei na tela: $1"

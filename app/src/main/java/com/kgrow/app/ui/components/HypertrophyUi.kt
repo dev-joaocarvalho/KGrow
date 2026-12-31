@@ -80,8 +80,8 @@ fun PrescriptionRow(p: Prescription) {
 @Composable
 fun HypertrophyCoachCard(ex: Exercise, workouts: List<Workout>, settings: Settings, onGuide: (() -> Unit)? = null) {
     val rating = remember(ex.id) { Hypertrophy.rating(ex) }
-    val p = remember(ex.id) { Hypertrophy.prescription(ex) } ?: return
-    val next = remember(ex.id, workouts, settings.unit, settings.weightStep) { Hypertrophy.nextLoad(ex, workouts, settings) }
+    val p = remember(ex.id, settings) { Hypertrophy.prescription(ex, settings) } ?: return
+    val next = remember(ex.id, workouts, settings) { Hypertrophy.nextLoad(ex, workouts, settings) }
     val primary = MaterialTheme.colorScheme.primary
     AppCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -153,17 +153,29 @@ fun CoachStrip(
     rirAdjust: (String) -> String = { it },
     /** Treino de deload: a sugestão segura a carga em vez de pedir recorde. */
     deload: Boolean = false,
-    /** Séries de trabalho deste treino, que o plano ajusta pelo volume da semana. */
-    sets: Int = 0,
-    onApply: (Double?, Int?) -> Unit,
+    /** O exercício como está no treino: séries, faixa de repetições e pesos já postos. */
+    inWorkout: WorkoutExercise? = null,
+    onApply: (LoadSuggestion) -> Unit,
 ) {
-    val base = remember(ex.id) { Hypertrophy.prescription(ex) } ?: return
-    val p = base.copy(rir = rirAdjust(base.rir), sets = if (sets > 0) sets else base.sets)
-    val next = remember(ex.id, workouts, deload) {
-        if (deload) Hypertrophy.deloadLoad(ex, workouts, settings) else Hypertrophy.nextLoad(ex, workouts, settings)
+    val base = remember(ex.id, settings) { Hypertrophy.prescription(ex, settings) } ?: return
+    val work = inWorkout?.sets.orEmpty().filter { it.type != SetType.WARMUP }
+    val range = inWorkout?.let { Autoload.rangeOf(it, ex, settings) }
+    val p = base.copy(
+        rir = rirAdjust(base.rir), sets = work.size.takeIf { it > 0 } ?: base.sets,
+        repsLow = range?.first ?: base.repsLow, repsHigh = range?.last ?: base.repsHigh,
+    )
+    val next = remember(ex.id, workouts, deload, range, settings) {
+        if (deload) Hypertrophy.deloadLoad(ex, workouts, settings, range) else Hypertrophy.nextLoad(ex, workouts, settings, range)
     }
     val primary = MaterialTheme.colorScheme.primary
-    var applied by remember(next) { mutableStateOf(false) }
+    // Com o peso já posto não há o que aplicar; o botão só aparece quando a pessoa está usando outro
+    val started = work.any { it.done }
+    // Na primeira vez a estimativa pode ter mudado com a força de hoje: vale o que já está nas séries
+    val start = next?.takeIf { it.firstTime && it.weightKg != null }?.let { n ->
+        val set = work.firstOrNull { it.auto && it.weight != null }
+        "Comece com ${settings.fmtWeight(set?.weight ?: n.weightKg ?: 0.0)} × ${set?.reps ?: n.targetReps}"
+    }
+    val differs = next?.weightKg != null && !started && work.any { it.type == SetType.NORMAL && it.weight != next.weightKg && !it.auto }
     Row(
         Modifier.padding(horizontal = 12.dp).padding(top = 8.dp).fillMaxWidth()
             .clip(RoundedCornerShape(12.dp)).background(primary.copy(alpha = 0.08f))
@@ -174,19 +186,17 @@ fun CoachStrip(
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                next?.takeIf { !it.firstTime }?.headline ?: "${p.sets} × ${p.repsLabel} · reserva ${p.rir}",
+                start ?: next?.takeIf { !it.firstTime }?.headline ?: "${p.sets} × ${p.repsLabel} · reserva ${p.rir}",
                 style = MaterialTheme.typography.labelLarge, color = primary, maxLines = 2,
             )
+            val first = next?.firstTime == true && next.weightKg != null && !started
             Text(
-                "Hipertrofia: ${p.sets} × ${p.repsLabel} · RIR ${p.rir} · ${Hypertrophy.fmtRest(p.restSec)}",
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                if (first) "Estimado para você${if (Autoload.perHand(ex)) ", em cada mão" else ""}. Marque como foi e o app ajusta."
+                else "${p.sets} × ${p.repsLabel} · reserva ${p.rir}",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (first) 2 else 1,
             )
         }
-        if (next?.weightKg != null) {
-            TextButton(onClick = { applied = true; onApply(next.weightKg, next.targetReps) }, enabled = !applied) {
-                Text(if (applied) "Aplicado" else "Aplicar")
-            }
-        }
+        if (differs && next != null) TextButton(onClick = { onApply(next) }) { Text("Aplicar") }
     }
 }
 

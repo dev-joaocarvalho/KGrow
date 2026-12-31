@@ -290,6 +290,31 @@ object Hypertrophy {
         }
     }
 
+    /** A prescrição com a preferência da pessoa de repetições por série e de séries por exercício. */
+    fun prescription(ex: Exercise, s: Settings): Prescription? {
+        val p = prescription(ex) ?: return null
+        val sets = (p.sets + s.setStyle.shift).coerceIn(2, 5)
+        if (!ex.type.usesReps || s.repStyle == RepStyle.VARIED) return p.copy(sets = sets)
+        val isolated = !(ExerciseMeta.get(ex.id)?.compound ?: ex.secondary.isNotEmpty())
+        val delicate = ex.muscle == MuscleGroup.SHOULDERS && isolated
+        val small = ex.muscle in setOf(MuscleGroup.CALVES, MuscleGroup.ABS, MuscleGroup.FOREARMS, MuscleGroup.TRAPS)
+        val (low, high) = when (s.repStyle) {
+            RepStyle.HEAVY -> if (delicate || small) 8 to 12 else 6 to 8
+            RepStyle.MEDIUM -> 8 to 12
+            RepStyle.LIGHT -> if (delicate) 15 to 20 else 12 to 15
+            RepStyle.VARIED -> p.repsLow to p.repsHigh
+        }
+        // Com mais peso o descanso é o que mantém as repetições na série seguinte
+        val rest = if (high <= 8) maxOf(p.restSec, if (isolated) 120 else 150) else p.restSec
+        return p.copy(sets = sets, repsLow = low, repsHigh = high, restSec = rest)
+    }
+
+    /** Faixa que o próprio app pôs na ficha acompanha a preferência; a que a pessoa escreveu fica como está. */
+    fun repRangeFor(ex: Exercise, saved: String, s: Settings): String {
+        val own = prescription(ex) ?: return saved
+        return if (saved.isBlank() || saved == "${own.repsLow}-${own.repsHigh}") prescription(ex, s)?.let { "${it.repsLow}-${it.repsHigh}" } ?: saved else saved
+    }
+
     private fun roundTo(kg: Double, step: Double): Double = if (step <= 0) kg else floor(kg / step + 0.0001) * step
 
     /** Séries de trabalho da última sessão normal; as de deload são leves de propósito e só valem se não houver outra. */
@@ -298,19 +323,20 @@ object Hypertrophy {
             .filter { it.type != SetType.WARMUP && (it.reps ?: 0) > 0 }
 
     /** Menor aumento de carga que faz sentido para o exercício, sempre em kg (em libras, de 5 em 5 ou de 2,5 em 2,5 lb). */
-    private fun loadStep(ex: Exercise, s: Settings): Double {
+    fun loadStep(ex: Exercise, s: Settings, current: Double = 0.0): Double {
         val small = ex.muscle == MuscleGroup.SHOULDERS && ExerciseMeta.get(ex.id)?.compound == false
         return when {
             s.unit == WeightUnit.LB -> (if (small) 2.5 else 5.0) / LB_PER_KG
-            ex.equipment == Equipment.DUMBBELL -> s.weightStep.coerceAtMost(2.0)
+            // Halteres leves sobem de 1 em 1: de 5 para 7 kg seria um salto de 40%
+            ex.equipment == Equipment.DUMBBELL -> s.weightStep.coerceAtMost(if (current > 0 && current < 10) 1.0 else 2.0)
             small -> s.weightStep.coerceAtMost(1.0)
             else -> s.weightStep
         }
     }
 
     /** Semana de deload: a mesma carga da última vez, parando 3 a 4 repetições antes da falha. */
-    fun deloadLoad(ex: Exercise, workouts: List<Workout>, s: Settings): LoadSuggestion? {
-        val normal = nextLoad(ex, workouts, s) ?: return null
+    fun deloadLoad(ex: Exercise, workouts: List<Workout>, s: Settings, range: IntRange? = null): LoadSuggestion? {
+        val normal = nextLoad(ex, workouts, s, range) ?: return null
         val last = lastWorkingSets(ex, workouts)
         if (last.isEmpty()) return normal
         val top = last.maxOf { it.weight ?: 0.0 }.takeIf { it > 0 && ex.type.usesWeight }
@@ -325,14 +351,20 @@ object Hypertrophy {
 
     /**
      * Progressão dupla: mantém o peso até todas as séries atingirem o topo da faixa,
-     * depois sobe a carga e volta para a base da faixa.
+     * depois sobe a carga e volta para a base da faixa. [range] é a faixa da ficha, quando ela tem a sua.
      */
-    fun nextLoad(ex: Exercise, workouts: List<Workout>, s: Settings): LoadSuggestion? {
-        val p = prescription(ex) ?: return null
+    fun nextLoad(ex: Exercise, workouts: List<Workout>, s: Settings, range: IntRange? = null): LoadSuggestion? {
         if (!ex.type.usesReps) return null
+        val p = prescription(ex, s)?.let { if (range == null) it else it.copy(repsLow = range.first, repsHigh = range.last) } ?: return null
         val last = lastWorkingSets(ex, workouts)
-        val step = loadStep(ex, s)
         if (last.isEmpty()) {
+            val reps = (p.repsLow + p.repsHigh) / 2
+            val kg = if (s.hypertrophyCoach) Autoload.starting(ex, workouts, s, reps) else null
+            if (kg != null) return LoadSuggestion(
+                kg, p.repsLabel, "Comece com ${s.fmtWeight(kg)} × $reps",
+                "Estimado pelo seu corpo e nível${if (Autoload.perHand(ex)) ", em cada mão" else ""}. No fim da série, marque como foi e o app acerta o peso.",
+                firstTime = true, targetReps = reps,
+            )
             return LoadSuggestion(
                 null, p.repsLabel,
                 "Primeira vez: ${p.sets} × ${p.repsLabel}",
@@ -351,16 +383,24 @@ object Hypertrophy {
             )
         }
         val working = last.filter { (it.weight ?: 0.0) > 0 }
-        val top = working.maxOf { it.weight ?: 0.0 }
+        // A base é o maior peso que rendeu a faixa: se o primeiro foi alto demais e o app baixou, vale o que funcionou
+        val byWeight = working.groupBy { it.weight ?: 0.0 }.toSortedMap(reverseOrder())
+        val top = byWeight.entries.firstOrNull { (_, l) -> l.map { it.reps ?: 0 }.average() >= p.repsLow }?.key ?: byWeight.firstKey()
+        val step = loadStep(ex, s, top)
         val atTop = working.filter { (it.weight ?: 0.0) >= top - 0.01 }
         val reps = atTop.map { it.reps ?: 0 }
         val lastText = "Última vez: ${s.fmtWeight(top)} × ${reps.joinToString(", ")}"
         // Carga que rende a base da faixa com ~2 repetições de reserva.
         val e1rm = atTop.maxOf { oneRepMax(it.weight ?: 0.0, it.reps ?: 0, OneRmFormula.EPLEY) }
         val fromE1rm = roundTo(e1rm / (1 + (p.repsLow + 2) / 30.0), step).coerceAtLeast(step)
+        // A última série marcada como folgada diz que cabia mais peso, mesmo sem chegar ao topo da faixa
+        val easy = atTop.last().takeIf { (it.reserve ?: 0.0) >= 3 && reps.min() >= p.repsLow }
+            ?.let { Autoload.next(ex, it, p.repsLow..p.repsHigh, s) }?.takeIf { it.change > 0 }
         return when {
+            easy != null -> LoadSuggestion(easy.weightKg, p.repsLabel, "Suba para ${s.fmtWeight(easy.weightKg ?: top)} × ${easy.reps}",
+                "$lastText, e ainda sobravam repetições. Dá para subir a carga.", targetReps = easy.reps)
             reps.all { it >= p.repsHigh } -> {
-                val next = if (reps.min() >= p.repsHigh + 4) maxOf(fromE1rm, top + step) else top + step
+                val next = if (reps.min() >= p.repsHigh + 3) maxOf(fromE1rm, top + step) else top + step
                 LoadSuggestion(next, p.repsLabel, "Suba para ${s.fmtWeight(next)} × ${p.repsLow}+",
                     "$lastText. Todas as séries chegaram em ${p.repsHigh}: hora de aumentar a carga.", targetReps = p.repsLow)
             }
@@ -387,7 +427,7 @@ object Hypertrophy {
         "Volume" to "É o que mais muda o resultado: a partir de umas 10 séries por músculo na semana o ganho fica claro, e perto de 20 cada série extra já rende pouco. O músculo secundário conta meia série. Os músculos do seu foco ficam no topo da faixa.",
         "Repetições" to "De 5 a 30 repetições o músculo cresce igual, desde que a série chegue perto da falha. Fazer 6 não é melhor que 12, nem 12 melhor que 20. O app usa 6 a 12 nos pesados e 10 a 20 nos isolados porque cansa menos e é mais fácil de progredir. Peso leve demais, de fazer mais de 40 vezes, rende perto da metade.",
         "Esforço" to "Quanto mais perto da falha, mais o músculo cresce, mas parar com 1 ou 2 repetições de reserva dá praticamente o mesmo ganho com menos cansaço. Nos isolados pode ir até a falha; nos pesados, pare 1 a 2 antes.",
-        "Progressão" to "Progressão dupla: mantenha o peso até fazer o topo da faixa em todas as séries, depois aumente a carga.",
+        "Progressão" to "Mantenha o peso até fazer o topo da faixa em todas as séries, depois aumente a carga. O app faz essa conta sozinho: na primeira vez estima o peso pelo seu corpo e nível, e no fim de cada série a sua resposta de quantas repetições ainda dava acerta o peso da próxima. Não sabe dizer? Marque \"não sei\" e ele usa só as repetições.",
         "Descanso" to "Menos de 1 minuto atrapalha um pouco o ganho; acima de 1,5 min a diferença some. O app usa 1,5 min nos isolados e 2 a 2,5 min nos pesados, onde o fôlego também limita.",
         "Frequência" to "Com o mesmo total de séries, treinar o músculo 1, 2 ou 3 vezes por semana dá quase o mesmo. A vantagem de dividir é não passar de umas 11 séries por músculo num treino só, de onde o extra quase não rende. Por isso o app divide em 2 ou mais dias.",
         "Exercícios" to "Máquina, barra ou halter fazem crescer igual. O que ajuda é carregar o músculo alongado: tríceps acima da cabeça, panturrilha em pé, flexora sentada e stiff. Use a amplitude completa; meia repetição não é melhor.",

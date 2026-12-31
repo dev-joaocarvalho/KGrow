@@ -80,6 +80,8 @@
 - **Semana planejada:** o coach distribui os treinos da meta semanal pelos próximos 7 dias, alterna o foco e coloca o descanso onde a recuperação precisa, explicando o motivo de cada dia.
 - **Minha academia:** você marca os equipamentos e aparelhos que existem na sua academia e o coach só monta treinos com eles. Quando falta algo, troca pelo melhor exercício do mesmo músculo e movimento.
 - **Troca inteligente no treino:** aparelho ocupado ou inexistente? Em um toque o app mostra as melhores alternativas, já com carga e repetições sugeridas.
+- **Peso no automático:** desde o primeiro treino cada série já vem com um peso, estimado pelo seu corpo, sexo, idade e nível. No fim da série, marque quantas repetições ainda dava (nenhuma, 1 a 2, 3 a 4, 5 ou mais ou "não sei") e o app acerta o peso da próxima na hora, no mesmo treino. O peso que você digita sempre vale mais.
+- **Séries e repetições do seu jeito:** escolha no primeiro acesso ou nas configurações quantas séries por exercício e qual faixa de repetições prefere (variado, 6 a 8, 8 a 12 ou 12 a 15), com o ideal já marcado.
 - **Próxima série guiada:** durante o treino, uma faixa mostra sempre o que fazer agora, com carga e faixa de repetições.
 - **Treino perfeito do dia:** o cartão principal mostra prontidão dos músculos, duração, séries e nota de estímulo, e escolhe sempre os exercícios com maior potencial de hipertrofia disponíveis.
 - **Metas de nutrição:** calorias, proteína, carboidrato, gordura, fibras e água calculadas por sexo, idade, altura, peso, atividade e objetivo (bulking, cutting, recomposição ou manutenção). Com 2 semanas de pesagens, o coach ajusta as calorias pelo seu ritmo real de peso.

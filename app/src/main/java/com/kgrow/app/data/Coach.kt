@@ -205,7 +205,7 @@ object Coach {
         val next = w.exercises.mapNotNull { ex ->
             val e = resolve(ex.exerciseId) ?: return@mapNotNull null
             if (ex.sets.none { it.done }) return@mapNotNull null
-            val sug = Hypertrophy.nextLoad(e, after, s) ?: return@mapNotNull null
+            val sug = Hypertrophy.nextLoad(e, after, s, Autoload.rangeOf(ex, e, s)) ?: return@mapNotNull null
             e.name to sug.headline
         }.take(6)
 

@@ -178,7 +178,8 @@ object Adaptive {
             val t = trends[m] ?: return@forEach
             val target = targets[m] ?: return@forEach
             val behindChest = vShape && chest != null && chest.trend != Trend.UNKNOWN && t.trend != Trend.UNKNOWN && t.pctPerWeek < chest.pctPerWeek - 0.5
-            val lowVolume = t.avgWeeklySets < target.first
+            // Quem escolheu menos séries sabe que fica abaixo da faixa: o coach não desfaz a escolha
+            val lowVolume = t.avgWeeklySets < target.first && settings?.setStyle != SetStyle.FEW
             if (behindChest || lowVolume) boost[m] = 1.3
         }
 

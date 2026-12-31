@@ -66,6 +66,17 @@ class AllScreensTest {
         vm.openRoute.value = Routes.WORKOUT
         rule.mainClock.advanceTimeBy(3000)
         rule.onRoot().captureRoboImage(File(out, "treino.png").path)
+        // Fim da série de trabalho: a pergunta do esforço e, depois da resposta, o peso novo da próxima
+        val first = vm.data.value.active!!.exercises.first()
+        val work = first.sets.first { it.type != SetType.WARMUP }
+        first.sets.takeWhile { it.id != work.id }.forEach { vm.toggleSetDone(first.id, it.id) }
+        vm.toggleSetDone(first.id, work.id)
+        rule.mainClock.advanceTimeBy(1500)
+        rule.onRoot().captureRoboImage(File(out, "treino-esforco.png").path)
+        vm.markEffort(first.id, work.id, Effort.EASY)
+        rule.mainClock.advanceTimeBy(1500)
+        rule.onRoot().captureRoboImage(File(out, "treino-ajustado.png").path)
+        RestController.skip()
         rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.75f, endY = bottom * 0.35f, durationMillis = 1200) }
         rule.mainClock.advanceTimeBy(1800)
         rule.onRoot().captureRoboImage(File(out, "treino-rolado.png").path)

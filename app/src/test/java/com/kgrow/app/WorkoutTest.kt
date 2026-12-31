@@ -113,7 +113,8 @@ class WorkoutTest {
         val ex = active.exercises[0]
         vm.updateSet(ex.id, ex.sets[0].id) { it.copy(weight = 140.0, reps = 5) }
         vm.smartReplace(ex.id, "leg_extension", false)
-        assertEquals("leg_extension", active.exercises[0].exerciseId); assertTrue(active.exercises[0].sets.all { it.weight == null })
+        val hint = Hypertrophy.nextLoad(vm.exercise("leg_extension")!!, emptyList(), vm.settings.value)!!.weightKg
+        assertEquals("leg_extension", active.exercises[0].exerciseId); assertTrue("só a estimativa do novo", hint != 140.0 && active.exercises[0].sets.all { it.weight == hint })
     }
 
     @Test fun `pastas nao aceitam nome vazio nem repetido`() {

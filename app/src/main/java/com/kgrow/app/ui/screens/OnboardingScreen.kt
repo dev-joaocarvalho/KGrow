@@ -214,6 +214,14 @@ fun OnboardingDialog(vm: AppViewModel) {
                                 Label("Tempo por treino")
                                 ChipRow(listOf(45, 60, 75, 90), s.sessionMinutes, mins.value, { "$it min" }) { n -> routineTouched = true; set { it.copy(sessionMinutes = n) } }
                                 Note(Blueprint.minutesNote(s, s.sessionMinutes))
+                                Spacer(Modifier.height(16.dp))
+                                Label("Séries por exercício")
+                                ChipRow(SetStyle.entries.map { it.ordinal }, s.setStyle.ordinal, SetStyle.IDEAL.ordinal, { Blueprint.setsLabel(s, SetStyle.entries[it]) }) { n -> set { it.copy(setStyle = SetStyle.entries[n]) } }
+                                Note(Blueprint.setsNote(s))
+                                Spacer(Modifier.height(16.dp))
+                                Label("Repetições por série")
+                                ChipRow(RepStyle.entries.map { it.ordinal }, s.repStyle.ordinal, RepStyle.VARIED.ordinal, { RepStyle.entries[it].label }) { n -> set { it.copy(repStyle = RepStyle.entries[n]) } }
+                                Note(s.repStyle.detail, calm = s.repStyle == RepStyle.VARIED)
                             }
                             6 -> {
                                 StepTitle("O que tem na sua academia?", "O coach só monta treinos com o que existe lá. Dá para ajustar depois, aparelho por aparelho.")
@@ -269,7 +277,7 @@ private fun Welcome() {
             modifier = Modifier.popIn(220),
         )
         Spacer(Modifier.height(28.dp))
-        listOf("Treino do dia pronto, com séries, cargas e descanso", "Objetivo, dias e tempo ideais para você", "Calorias e proteína pelo seu objetivo").forEachIndexed { i, t ->
+        listOf("Treino do dia pronto, com o peso de cada série", "Objetivo, dias e tempo ideais para você", "Calorias e proteína pelo seu objetivo").forEachIndexed { i, t ->
             Row(Modifier.fillMaxWidth().popIn(320 + i * 90).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(26.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
@@ -409,12 +417,12 @@ private fun RecommendCard(title: String, lines: List<String>) {
     Spacer(Modifier.height(18.dp))
 }
 
-/** Aviso quando a escolha foge do recomendado. */
+/** Aviso quando a escolha foge do recomendado; [calm] é só uma explicação. */
 @Composable
-private fun Note(text: String?) {
+private fun Note(text: String?, calm: Boolean = false) {
     AnimatedVisibility(text != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.Top) {
-            Icon(Icons.Outlined.Info, null, Modifier.size(16.dp).padding(top = 1.dp), tint = AlmostYellow)
+            Icon(Icons.Outlined.Info, null, Modifier.size(16.dp).padding(top = 1.dp), tint = if (calm) MaterialTheme.colorScheme.onSurfaceVariant else AlmostYellow)
             Spacer(Modifier.width(8.dp))
             Text(text ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

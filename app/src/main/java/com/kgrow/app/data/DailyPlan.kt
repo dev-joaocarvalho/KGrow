@@ -480,10 +480,11 @@ object DailyPlanner {
             val upgrade = !swapped && !adapt.deload && stimulus(top) - stimulus(id) >= 20
             val finalId = if (upgrade) top else id
             val ex = byId.getValue(finalId)
-            val base = Hypertrophy.prescription(ex) ?: return@forEach
+            val base = Hypertrophy.prescription(ex, settings) ?: return@forEach
             val p = if (cycle != null && !adapt.deload) base.copy(rir = Periodization.shiftRir(base.rir, cycle.rirOffset)) else base
             val target = targets[slot.muscle]
-            var sets = slot.sets ?: p.sets
+            val shift = if (adapt.deload) 0 else settings.setStyle.shift
+            var sets = ((slot.sets ?: Hypertrophy.prescription(ex)?.sets ?: p.sets) + shift).coerceIn(2, 5)
             var reduced = false
             if (r < 0.8f) { sets = (sets - 1).coerceAtLeast(2); reduced = true }
             if (target != null && (week[slot.muscle] ?: 0.0) > target.last) { sets = (sets - 1).coerceAtLeast(2); reduced = true }
@@ -493,7 +494,7 @@ object DailyPlanner {
             if (light && !adapt.deload) sets = (sets - 1).coerceAtLeast(2)
             if (!adapt.deload) when (settings.experience) {
                 // No corpo inteiro o volume por treino já é baixo: cortar deixaria o iniciante abaixo do mínimo da semana
-                Experience.BEGINNER -> sets = if (t.fullBody) sets.coerceAtMost(3) else (sets - 1).coerceAtLeast(2)
+                Experience.BEGINNER -> sets = if (t.fullBody) sets.coerceAtMost(3 + shift) else (sets - 1).coerceAtLeast(2)
                 Experience.ADVANCED -> if (slot.muscle in settings.focus.priority && slot.muscle !in seenMuscles) sets++
                 Experience.INTERMEDIATE -> {}
             }
@@ -509,6 +510,8 @@ object DailyPlanner {
             val room = (SESSION_CAP - (session[slot.muscle] ?: 0.0)).toInt()
             if (sets > room && room < 2) return@forEach
             sets = sets.coerceAtMost(room)
+            // Quem prefere mais séries por exercício não quer um segundo exercício com só 2: o músculo já treinou hoje
+            if (shift > 0 && sets < 3 && slot.muscle in seenMuscles && slot.muscle != MuscleGroup.SHOULDERS && out.size >= 3) return@forEach
             seenMuscles += slot.muscle
             session[slot.muscle] = (session[slot.muscle] ?: 0.0) + sets
             ex.secondary.forEach { m -> session[m] = (session[m] ?: 0.0) + sets * 0.5 }
@@ -549,6 +552,17 @@ object DailyPlanner {
         // Pouco tempo: primeiro saem os exercícios extras, depois uma série dos exercícios do fim (2 séries ainda
         // fazem crescer) e só então um exercício inteiro. Assim nenhum músculo fica de fora à toa.
         while (over() && out.size > 3 && coreFlags.any { !it }) { val i = coreFlags.lastIndexOf(false); out.removeAt(i); coreFlags.removeAt(i) }
+        // Quem prefere mais séries por exercício faz menos exercícios: sai a segunda opção do músculo que já está
+        // mais perto do teto da semana. Nos ombros não, porque lateral e posterior são cabeças diferentes.
+        // No corpo inteiro cada músculo tem um exercício só: descansa hoje o que já fez mais na semana, e a vez roda.
+        if (settings.setStyle == SetStyle.MANY && !adapt.deload) while (over() && out.size > if (t.fullBody) 5 else 3) {
+            fun filled(m: MuscleGroup) = ((week[m] ?: 0.0) + out.filter { it.exercise.muscle == m }.sumOf { it.sets }) / (targets[m]?.last ?: 10)
+            val i = out.indices.filter { k ->
+                val m = out[k].exercise.muscle
+                if (t.fullBody) k >= 2 else m != MuscleGroup.SHOULDERS && out.take(k).any { it.exercise.muscle == m }
+            }.maxByOrNull { filled(out[it].exercise.muscle) } ?: break
+            out.removeAt(i); coreFlags.removeAt(i)
+        }
         while (over()) {
             val most = out.maxOf { it.sets }
             if (most <= 2) break
@@ -562,15 +576,14 @@ object DailyPlanner {
     }
 
     /** Monta o treino a partir do plano, com carga e repetições já preenchidas. */
-    fun toWorkout(plan: DailyPlan): Workout {
+    fun toWorkout(plan: DailyPlan, settings: Settings = Settings()): Workout {
         val exercises = plan.exercises.map { pe ->
             val p = pe.prescription
             val w = pe.suggestion?.weightKg
-            val warm = (1..pe.warmups).map { i ->
-                val f = if (pe.warmups == 2) listOf(0.5, 0.7)[i - 1] else 0.6
-                WorkoutSet(type = SetType.WARMUP, weight = w?.let { roundHalf(it * f) }, reps = if (i == 1) 10 else 6)
+            val warm = (0 until pe.warmups).map { i ->
+                WorkoutSet(type = SetType.WARMUP, weight = w?.let { Autoload.warmup(pe.exercise, it, i, pe.warmups, settings) }, reps = if (i == 0) 10 else 6)
             }
-            val work = List(pe.sets) { WorkoutSet(weight = w, reps = pe.suggestion?.targetReps) }
+            val work = List(pe.sets) { WorkoutSet(weight = w, reps = pe.suggestion?.targetReps, auto = w != null) }
             WorkoutExercise(
                 exerciseId = pe.exercise.id,
                 sets = warm + work,
@@ -582,7 +595,6 @@ object DailyPlanner {
         return Workout(name = plan.title, routineId = plan.routineId, exercises = exercises)
     }
 
-    private fun roundHalf(kg: Double) = (kg / 2.5).roundToInt() * 2.5
 
     /** Rotinas fixas para quem prefere seguir uma divisão: superior e inferior, cada músculo 2 vezes por semana. */
     fun starterRoutines(): List<Routine> = listOf(DayTemplate.UPPER, DayTemplate.LEGS, DayTemplate.UPPER_B, DayTemplate.LEGS_B)

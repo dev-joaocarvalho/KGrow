@@ -296,8 +296,9 @@ private fun RestCard(r: RestTimer, now: Long, vm: AppViewModel, onSound: () -> U
                         Icon(Icons.AutoMirrored.Outlined.VolumeUp, "Som do descanso", Modifier.size(18.dp), tint = scheme.onSurfaceVariant)
                     }
                 }
-                val sub = r.next.removePrefix("Próxima: ").ifBlank { r.exerciseName }
-                if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                // No mesmo exercício o nome sobra: o que importa ver é o peso da próxima série
+                val sub = r.next.removePrefix("Próxima: ").removePrefix("${r.exerciseName} · ").ifBlank { r.exerciseName }.replaceFirstChar { it.uppercase() }
+                if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val pad = PaddingValues(horizontal = 4.dp)
@@ -378,16 +379,23 @@ private fun ActiveExerciseCard(
                     }
                     if (!permanentNote.isNullOrBlank()) NoteLine(permanentNote, pinned = true)
                     if (ex.notes.isNotBlank()) NoteLine(ex.notes, pinned = false)
-                    if (settings.hypertrophyCoach && info != null) CoachStrip(info, data.workouts, settings, rirAdjust, deload, ex.sets.count { it.type != SetType.WARMUP }) { kg, reps -> vm.applySuggestion(ex.id, kg, reps) }
+                    if (settings.hypertrophyCoach && info != null) CoachStrip(info, data.workouts, settings, rirAdjust, deload, ex) { vm.applySuggestion(ex.id, it) }
 
                     Spacer(Modifier.height(8.dp))
                     SetHeader(type, settings)
                     var normalIndex = 0
+                    // A pergunta do esforço acompanha a última série feita; as anteriores já serviram para acertar o peso
+                    val asked = if (settings.askEffort && type.usesReps) ex.sets.lastOrNull { it.done && it.type != SetType.WARMUP }?.takeIf { it.type == SetType.NORMAL }?.id else null
                     ex.sets.forEachIndexed { i, set ->
                         val label = if (set.type == SetType.NORMAL) "${++normalIndex}" else set.type.short
                         val prev = matchingPrevious(ex.sets, i, previous)
                         key(set.id) {
-                            Box(Modifier.popIn()) { SetRow(vm, ex, set, label, prev, type, settings, onPlates) }
+                            Column(Modifier.popIn()) {
+                                SetRow(vm, ex, set, label, prev, type, settings, onPlates)
+                                AnimatedVisibility(set.id == asked, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                                    EffortBar(set.effort, Autoload.explain(ex, set, settings).takeIf { settings.hypertrophyCoach }, { vm.markEffort(ex.id, set.id, it) })
+                                }
+                            }
                         }
                     }
                     TextButton(
@@ -564,7 +572,7 @@ private fun SetRow(
             if (settings.showRpe) {
                 NumberCell(
                     value = set.rpe?.let { fmtNum(it) } ?: "",
-                    onValueChange = { v -> vm.updateSet(ex.id, set.id) { it.copy(rpe = parseNum(v)?.coerceIn(1.0, 10.0)) } },
+                    onValueChange = { v -> vm.updateSet(ex.id, set.id) { it.copy(rpe = parseNum(v)?.coerceIn(1.0, 10.0), effort = null) } },
                     placeholder = "–",
                     modifier = cellMod.width(48.dp), highlighted = set.done, height = sp.row - 6.dp,
                 )
@@ -578,7 +586,7 @@ private fun SetRow(
                     .clickable { vm.toggleSetDone(ex.id, set.id) },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Default.Check, "Concluir série", tint = if (set.done) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Default.Check, if (set.done) "Série feita, toque para desmarcar" else "Concluir série", tint = if (set.done) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

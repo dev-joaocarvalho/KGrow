@@ -234,7 +234,8 @@ fun WorkoutDetailScreen(vm: AppViewModel, nav: NavHostController, id: String) {
                         Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(label, Modifier.width(28.dp), fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(settings.describeSet(s, type), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                            if (s.rpe != null) Text("RPE ${fmtNum(s.rpe)}  ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val effort = s.effort?.takeIf { it != Effort.UNKNOWN }?.label ?: s.rpe?.let { "RPE ${fmtNum(it)}" }
+                            if (effort != null) Text("$effort  ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (isPr) Pill("PR", color = MaterialTheme.colorScheme.primary, textColor = MaterialTheme.colorScheme.onPrimary)
                         }
                     }

@@ -108,6 +108,8 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                     SettingRow(Icons.Outlined.School, "Nível", s.experience.label) { dialog = "experience" }
                     SettingRow(Icons.Outlined.CenterFocusStrong, "Foco do treino", s.focus.label) { dialog = "focus" }
                     SettingRow(Icons.Outlined.HourglassTop, "Tempo por treino", "${s.sessionMinutes} min" + recHint(s.sessionMinutes, Blueprint.minutes(s).value, " min")) { dialog = "minutes" }
+                    SettingRow(Icons.Outlined.Layers, "Séries por exercício", Blueprint.setsLabel(s, s.setStyle) + if (s.setStyle == SetStyle.IDEAL) " · recomendado" else " · ideal: ${Blueprint.setsLabel(s, SetStyle.IDEAL)}") { dialog = "sets" }
+                    SettingRow(Icons.Outlined.Repeat, "Repetições por série", s.repStyle.label + if (s.repStyle == RepStyle.VARIED) " · recomendado" else "") { dialog = "reps" }
                     SettingRow(Icons.Outlined.Replay, "Refazer configuração inicial", "") { set { it.copy(onboarded = false) } }
                 }
             }
@@ -167,7 +169,8 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
             item { SectionTitle("Hipertrofia natural") }
             item {
                 AppCard(padding = 0.dp) {
-                    SwitchRow("Coach de hipertrofia (carga e séries sugeridas)", s.hypertrophyCoach) { v -> set { it.copy(hypertrophyCoach = v) } }
+                    SwitchRow("Peso automático em cada série", s.hypertrophyCoach) { v -> set { it.copy(hypertrophyCoach = v) } }
+                    SwitchRow("Perguntar o esforço no fim da série", s.askEffort) { v -> set { it.copy(askEffort = v) } }
                     SwitchRow("Descanso inteligente por exercício", s.smartRest) { v -> set { it.copy(smartRest = v) } }
                     SettingRow(Icons.Outlined.AutoAwesome, "Ranking e princípios", "Abrir") { nav.open(Routes.HYPERTROPHY) }
                 }
@@ -187,7 +190,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
                     SwitchRow("Vibrar", s.vibrate) { v -> set { it.copy(vibrate = v) } }
                     SwitchRow("Manter tela ligada durante o treino", s.keepScreenOn) { v -> set { it.copy(keepScreenOn = v) } }
                     SwitchRow("Mostrar coluna \"anterior\"", s.showPrevious) { v -> set { it.copy(showPrevious = v) } }
-                    SwitchRow("Preencher com valores do último treino", s.prefillFromPrevious) { v -> set { it.copy(prefillFromPrevious = v) } }
+                    SwitchRow("Já deixar peso e repetições preenchidos", s.prefillFromPrevious) { v -> set { it.copy(prefillFromPrevious = v) } }
                     SwitchRow("Registrar RPE", s.showRpe) { v -> set { it.copy(showRpe = v) } }
                     SwitchRow("Avisar quando bater recorde", s.showPrNotifications) { v -> set { it.copy(showPrNotifications = v) } }
                     SwitchRow("Confirmar ao concluir treino", s.confirmFinish) { v -> set { it.copy(confirmFinish = v) } }
@@ -268,6 +271,8 @@ fun SettingsScreen(vm: AppViewModel, nav: NavHostController) {
         "experience" -> ChoiceDialog("Nível", Experience.entries.map { it.label to it.detail }, s.experience.ordinal, { i -> set { it.copy(experience = Experience.entries[i]) } }) { dialog = null }
         "focus" -> ChoiceDialog("Foco do treino", TrainingFocus.entries.map { it.label to it.detail }, s.focus.ordinal, { i -> set { it.copy(focus = TrainingFocus.entries[i]) } }) { dialog = null }
         "minutes" -> ChoiceDialog("Tempo por treino", listOf(45, 60, 75, 90).map { "$it min" to if (it == Blueprint.minutes(s).value) "Recomendado para o seu nível" else "" }, listOf(45, 60, 75, 90).indexOf(s.sessionMinutes), { i -> set { it.copy(sessionMinutes = listOf(45, 60, 75, 90)[i]) } }) { dialog = null }
+        "sets" -> ChoiceDialog("Séries por exercício", SetStyle.entries.map { x -> Blueprint.setsLabel(s, x) to (Blueprint.setsNote(s.copy(setStyle = x)) ?: "Recomendado: fecha o volume da semana que mais faz crescer") }, s.setStyle.ordinal, { i -> set { it.copy(setStyle = SetStyle.entries[i]) } }) { dialog = null }
+        "reps" -> ChoiceDialog("Repetições por série", RepStyle.entries.map { it.label to it.detail }, s.repStyle.ordinal, { i -> set { it.copy(repStyle = RepStyle.entries[i]) } }) { dialog = null }
         "reminder" -> ChoiceDialog(
             "Horário do lembrete",
             listOf("Automático" to "1 hora antes do horário em que você costuma treinar") + (6..21).map { "${it}h" to "" },

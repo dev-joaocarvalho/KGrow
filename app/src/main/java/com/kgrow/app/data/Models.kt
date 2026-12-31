@@ -115,6 +115,10 @@ data class WorkoutSet(
     val distanceKm: Double? = null,
     val rpe: Double? = null,
     val done: Boolean = false,
+    /** O que a pessoa marcou no fim da série. */
+    val effort: Effort? = null,
+    /** Peso posto pelo app, que ele ainda pode acertar durante o treino. */
+    val auto: Boolean = false,
 )
 
 @Serializable
@@ -272,6 +276,11 @@ data class Settings(
     val experience: Experience = Experience.INTERMEDIATE,
     val focus: TrainingFocus = TrainingFocus.V_SHAPE,
     val sessionMinutes: Int = 75,
+    /** Repetições por série e séries por exercício que a pessoa prefere. */
+    val repStyle: RepStyle = RepStyle.VARIED,
+    val setStyle: SetStyle = SetStyle.IDEAL,
+    /** Pergunta no fim da série quantas repetições ainda dava. */
+    val askEffort: Boolean = true,
     /** Notificação diária com o treino do dia (ou o descanso). */
     val coachReminders: Boolean = true,
     /** Hora do lembrete; nulo = 1 hora antes do horário em que a pessoa costuma treinar. */

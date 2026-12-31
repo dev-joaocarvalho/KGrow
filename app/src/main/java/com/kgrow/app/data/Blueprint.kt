@@ -119,6 +119,22 @@ object Blueprint {
         }
     }
 
+    /** Séries por exercício em cada opção: a média que o plano da pessoa dá, conferida nos testes. */
+    fun setsLabel(s: Settings, style: SetStyle): String {
+        val full = s.split == Split.FULL_BODY
+        // De 6 a 8 repetições o descanso é maior, e no treino mais curto do iniciante cabem menos séries
+        val short = s.repStyle == RepStyle.HEAVY
+        val n = if (s.experience == Experience.BEGINNER) if (full) (if (short) listOf("2", "2 a 3", "3 a 4") else listOf("2", "3", "4")) else listOf("2", "2 a 3", "3")
+        else if (full) listOf("2 a 3", "3 a 4", "4 a 5") else listOf("2 a 3", "3", "3 a 4")
+        return n[style.ordinal]
+    }
+
+    fun setsNote(s: Settings): String? = when (s.setStyle) {
+        SetStyle.IDEAL -> null
+        SetStyle.FEW -> "Treino mais curto, mas com menos volume na semana, então cresce um pouco menos. O ideal para você é ${setsLabel(s, SetStyle.IDEAL)}."
+        SetStyle.MANY -> "Mais séries em menos exercícios: o total do treino fica parecido, só com menos variedade. O ideal para você é ${setsLabel(s, SetStyle.IDEAL)}."
+    }
+
     /** Resultado esperado por mês para natural, para alinhar a expectativa. */
     fun expectedGain(s: Settings, body: List<BodyEntry>): String? {
         val w = Nutrition.currentWeight(s, body) ?: return null
@@ -137,10 +153,13 @@ object Blueprint {
             Split.PUSH_PULL_LEGS -> if (s.weeklyGoal == 5) "puxar, empurrar, pernas e um superior completo" else "puxar, empurrar e pernas"
         }
         add(PlanRule("Divisão", "Com ${s.weeklyGoal} dias: $how. Assim cada músculo treina ${if (s.weeklyGoal == 3) "3 vezes" else "cerca de 2 vezes"} na semana, sem passar do que rende num dia só."))
-        add(PlanRule("Volume", vol + if (prio.isNotEmpty()) ", com mais em $prio, o seu foco." else ", divididas por igual."))
+        val less = if (s.setStyle == SetStyle.FEW) " Com menos séries por exercício, como você escolheu, fica um pouco abaixo disso." else ""
+        add(PlanRule("Volume", vol + (if (prio.isNotEmpty()) ", com mais em $prio, o seu foco." else ", divididas por igual.") + less))
         add(PlanRule("Esforço", "Pare cada série com 0 a 3 repetições de reserva: perto da falha, sem precisar chegar nela. O app mostra a reserva certa."))
-        add(PlanRule("Repetições", "6 a 12 nos exercícios pesados e 10 a 20 nos isolados. De 5 a 30 o músculo cresce igual quando o esforço é alto; essa faixa só cansa menos."))
-        add(PlanRule("Progressão", "Fez o topo das repetições em todas as séries? Suba a carga. O app já sugere o peso de cada série."))
+        add(PlanRule("Repetições", if (s.repStyle == RepStyle.VARIED)
+            "6 a 12 nos exercícios pesados e 10 a 20 nos isolados. De 5 a 30 o músculo cresce igual quando o esforço é alto; essa faixa só cansa menos."
+            else "${s.repStyle.label}, como você escolheu. ${s.repStyle.detail}"))
+        add(PlanRule("Progressão", "O app diz o peso de cada série. No fim dela, marque quantas repetições ainda dava: ele acerta o peso da próxima na hora."))
         add(PlanRule("Descanso", "2 a 2,5 min nos pesados e 1,5 min nos isolados. O cronômetro já vem no tempo certo e avisa com som."))
         add(PlanRule("Ciclo", "$acc semanas subindo o esforço e 1 semana leve para baixar o cansaço sem perder músculo, tudo automático."))
         Nutrition.targets(s, body)?.let { m ->
